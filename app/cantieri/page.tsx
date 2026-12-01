@@ -63,6 +63,7 @@ export default function CantieriPage() {
   const [carModifica, setCarModifica] = useState<string[]>([]);
 
   const [soloCoordinatore, setSoloCoordinatore] = useState(false);
+  const [eCoordinatore, setECoordinatore] = useState(false);
   const [invitiDaGestire, setInvitiDaGestire] = useState(0);
 
   async function caricaCantieri() {
@@ -83,6 +84,7 @@ export default function CantieriPage() {
     const { data: profilo } = await supabase.from("profili").select("ruolo, tipo_account").eq("id", uid).maybeSingle();
     // Un coordinatore senza tipo account non crea cantieri: lavora nei cantieri a cui e' collegato.
     setSoloCoordinatore(profilo?.ruolo === "coordinatore" && !profilo?.tipo_account);
+    setECoordinatore(profilo?.ruolo === "coordinatore");
 
     const { data: collegamenti } = await supabase.rpc("elenco_collegamenti_cse", { p_cantiere: null });
     setInvitiDaGestire(((collegamenti as any[]) || []).filter((x: any) => x.puo_rispondere).length);
@@ -205,7 +207,7 @@ export default function CantieriPage() {
     <div style={{ padding: 24, fontFamily: "sans-serif", maxWidth: 700 }}>
       <h1>I miei cantieri</h1>
 
-      {(soloCoordinatore || invitiDaGestire > 0) && (
+      {(eCoordinatore || invitiDaGestire > 0) && (
         <div style={{ margin: "16px 0", padding: 16, border: "1px solid #c7d7f5", borderRadius: 8, background: "#f7fafe" }}>
           <strong>Collegamenti CSE / CSP</strong>
           <p style={{ margin: "6px 0", fontSize: 14 }}>
@@ -213,9 +215,16 @@ export default function CantieriPage() {
               ? `Hai ${invitiDaGestire} ${invitiDaGestire === 1 ? "richiesta" : "richieste"} da gestire.`
               : "Qui vedi i cantieri a cui sei collegato. Per entrare in un nuovo cantiere accetta un invito o chiedi accesso."}
           </p>
-          <Link href="/collegamenti-cse" style={{ color: "#1a73e8" }}>
-            Apri inviti e richieste →
-          </Link>
+          <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
+            {eCoordinatore && (
+              <Link href="/cse" style={{ color: "#1a73e8", fontWeight: 600 }}>
+                Pannello CSE →
+              </Link>
+            )}
+            <Link href="/collegamenti-cse" style={{ color: "#1a73e8" }}>
+              Apri inviti e richieste →
+            </Link>
+          </div>
         </div>
       )}
 
