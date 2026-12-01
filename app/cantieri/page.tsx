@@ -62,6 +62,9 @@ export default function CantieriPage() {
   const [provinciaModifica, setProvinciaModifica] = useState("");
   const [carModifica, setCarModifica] = useState<string[]>([]);
 
+  const [soloCoordinatore, setSoloCoordinatore] = useState(false);
+  const [invitiDaGestire, setInvitiDaGestire] = useState(0);
+
   async function caricaCantieri() {
     const { data, error } = await supabase
       .from("cantieri")
@@ -72,8 +75,22 @@ export default function CantieriPage() {
     setCaricamento(false);
   }
 
+  async function caricaCollegamentiCse() {
+    const { data: userData } = await supabase.auth.getUser();
+    const uid = userData?.user?.id;
+    if (!uid) return;
+
+    const { data: profilo } = await supabase.from("profili").select("ruolo, tipo_account").eq("id", uid).maybeSingle();
+    // Un coordinatore senza tipo account non crea cantieri: lavora nei cantieri a cui e' collegato.
+    setSoloCoordinatore(profilo?.ruolo === "coordinatore" && !profilo?.tipo_account);
+
+    const { data: collegamenti } = await supabase.rpc("elenco_collegamenti_cse", { p_cantiere: null });
+    setInvitiDaGestire(((collegamenti as any[]) || []).filter((x: any) => x.puo_rispondere).length);
+  }
+
   useEffect(() => {
     caricaCantieri();
+    caricaCollegamentiCse();
   }, []);
 
   async function creaCantiere(e: React.FormEvent) {
@@ -188,6 +205,21 @@ export default function CantieriPage() {
     <div style={{ padding: 24, fontFamily: "sans-serif", maxWidth: 700 }}>
       <h1>I miei cantieri</h1>
 
+      {(soloCoordinatore || invitiDaGestire > 0) && (
+        <div style={{ margin: "16px 0", padding: 16, border: "1px solid #c7d7f5", borderRadius: 8, background: "#f7fafe" }}>
+          <strong>Collegamenti CSE / CSP</strong>
+          <p style={{ margin: "6px 0", fontSize: 14 }}>
+            {invitiDaGestire > 0
+              ? `Hai ${invitiDaGestire} ${invitiDaGestire === 1 ? "richiesta" : "richieste"} da gestire.`
+              : "Qui vedi i cantieri a cui sei collegato. Per entrare in un nuovo cantiere accetta un invito o chiedi accesso."}
+          </p>
+          <Link href="/collegamenti-cse" style={{ color: "#1a73e8" }}>
+            Apri inviti e richieste →
+          </Link>
+        </div>
+      )}
+
+      {!soloCoordinatore && (
       <form onSubmit={creaCantiere} style={{ margin: "16px 0", padding: 16, border: "1px solid #ddd", borderRadius: 8 }}>
         <h3 style={{ marginTop: 0 }}>Nuovo cantiere</h3>
         <div style={{ marginBottom: 8 }}>
@@ -226,6 +258,7 @@ export default function CantieriPage() {
         {errore && <p style={{ color: "red" }}>{errore}</p>}
         <button type="submit" style={{ padding: "8px 16px" }}>Crea cantiere</button>
       </form>
+      )}
 
       {cantieri.map((c) => (
         <div key={c.id} style={{ padding: 12, marginBottom: 8, border: "1px solid #eee", borderRadius: 8 }}>
