@@ -128,7 +128,29 @@ const btnPieno: React.CSSProperties = { padding: "8px 16px", background: "#1a73e
 const btnVuoto: React.CSSProperties = { padding: "8px 16px", background: "#fff", color: "#374151", border: "1px solid #d1d5db", borderRadius: 8, cursor: "pointer", fontSize: 14 };
 const btnRosso: React.CSSProperties = { padding: "8px 16px", background: "#fff", color: "#c0392b", border: "1px solid #c0392b", borderRadius: 8, cursor: "pointer", fontSize: 14 };
 
+type InvitoCliente = {
+  id: string;
+  email: string;
+  nome: string | null;
+  creato_il: string;
+  stato: "invitato" | "registrato" | "con_cantieri";
+  cse_email: string | null;
+};
+
+const STATO_INVITO: Record<InvitoCliente["stato"], { testo: string; colore: string; sfondo: string }> = {
+  invitato: { testo: "Invitato", colore: "#6b7280", sfondo: "#f1f2f4" },
+  registrato: { testo: "Registrato", colore: "#8a5a00", sfondo: "#fff4d6" },
+  con_cantieri: { testo: "Usa GENESIVOX", colore: "#16a34a", sfondo: "#e6f6ec" },
+};
+
 export default function PannelloCsePage() {
+  const [inviti, setInviti] = useState<InvitoCliente[]>([]);
+  const [invEmail, setInvEmail] = useState("");
+  const [invNome, setInvNome] = useState("");
+  const [ultimoInvito, setUltimoInvito] = useState<{ email: string; nome: string } | null>(null);
+  const [copiato, setCopiato] = useState(false);
+  const [nomeProf, setNomeProf] = useState("");
+  const [logoOk, setLogoOk] = useState(true);
   const [uid, setUid] = useState<string | null>(null);
   const [collegamenti, setCollegamenti] = useState<Collegamento[]>([]);
   const [codice, setCodice] = useState("");
@@ -142,6 +164,14 @@ export default function PannelloCsePage() {
   async function carica() {
     const { data: userData } = await supabase.auth.getUser();
     setUid(userData?.user?.id ?? null);
+    if (userData?.user?.id) {
+      const { data: prof } = await supabase.from("profili").select("impresa, email").eq("id", userData.user.id).maybeSingle();
+      const imp = (prof?.impresa || "").trim();
+      const mail = (prof?.email || userData.user.email || "").trim();
+      setNomeProf(imp || mail.split("@")[0]);
+    }
+    const ri = await supabase.rpc("elenco_inviti_clienti_cse");
+    if (!ri.error) setInviti((ri.data as InvitoCliente[]) || []);
     const rl = await supabase.rpc("elenco_collegamenti_cse", { p_cantiere: null });
     if (!rl.error) setCollegamenti((rl.data as Collegamento[]) || []);
     const [rc, ru] = await Promise.all([supabase.rpc("pannello_cse"), supabase.rpc("urgenze_cse")]);
@@ -157,6 +187,46 @@ export default function PannelloCsePage() {
   useEffect(() => {
     carica();
   }, []);
+
+  function testoInvito(nome: string): string {
+    const saluto = nome ? `Buongiorno ${nome}` : "Buongiorno";
+    return (
+      `${saluto}, per seguire la sicurezza dei suoi cantieri uso GENESIVOX, una piattaforma che tiene documenti, scadenze e verbali in un unico posto. ` +
+      `Può registrarsi qui: ${typeof window !== "undefined" ? window.location.origin : "https://app.genesivox.com"} . ` +
+      `Poi crea il cantiere e mi invita come CSE/CSP dalla scheda "Persone": potrò seguirlo senza scambi di email e carte.`
+    );
+  }
+
+  async function invitaCliente(e: React.FormEvent) {
+    e.preventDefault();
+    setErrore(null);
+    setMessaggio(null);
+    const { error } = await supabase.rpc("invita_cliente_cse", { p_email: invEmail, p_nome: invNome });
+    if (error) {
+      setErrore(error.message);
+      return;
+    }
+    setUltimoInvito({ email: invEmail.trim(), nome: invNome.trim() });
+    setInvEmail("");
+    setInvNome("");
+    setCopiato(false);
+    carica();
+  }
+
+  async function eliminaInvito(id: string) {
+    if (!confirm("Togliere questo invito dall'elenco?")) return;
+    await supabase.rpc("elimina_invito_cliente_cse", { p_id: id });
+    carica();
+  }
+
+  async function copiaTesto(t: string) {
+    try {
+      await navigator.clipboard.writeText(t);
+      setCopiato(true);
+    } catch {
+      setErrore("Non riesco a copiare: seleziona il testo e copialo a mano.");
+    }
+  }
 
   async function chiediAccesso(e: React.FormEvent) {
     e.preventDefault();
@@ -231,8 +301,105 @@ export default function PannelloCsePage() {
           ← I miei cantieri
         </Link>
       </p>
-      <h1 style={{ fontSize: 44, margin: "12px 0 4px" }}>Pannello CSE / CSP</h1>
-      <p style={{ fontSize: 18, color: "#6b7280", margin: 0 }}>Cosa richiede la tua attenzione oggi.</p>
+      <div style={{ ...card, marginTop: 12, display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
+        {logoOk && (
+          <img src="/icon-192.png" alt="GENESIVOX" width={56} height={56} style={{ borderRadius: 12 }} onError={() => setLogoOk(false)} />
+        )}
+        <div style={{ flex: 1, minWidth: 200 }}>
+          <div style={{ fontSize: 13, color: "#6b7280", letterSpacing: 0.5 }}>AMBIENTE DI LAVORO CSE / CSP</div>
+          <div style={{ fontSize: 30, fontWeight: 700, color: BLU, lineHeight: 1.2 }}>{nomeProf || "Il tuo studio"}</div>
+        </div>
+        <div style={{ fontSize: 13, color: "#6b7280", textAlign: "right" }}>
+          con <strong style={{ color: BLU }}>GENESIVOX</strong>
+        </div>
+      </div>
+      <p style={{ fontSize: 18, color: "#6b7280", margin: "16px 0 0" }}>Cosa richiede la tua attenzione oggi.</p>
+
+      <div style={{ ...card, marginTop: 24, borderColor: "#c7d7f5", background: "#f7fafe" }}>
+        <div style={{ fontSize: 20, fontWeight: 700, color: BLU }}>Invita i tuoi clienti</div>
+        <p style={{ fontSize: 14, color: "#4b5563", margin: "4px 0 14px" }}>
+          Inserisci l'email del cliente (committente o impresa). Poi mandagli l'invito con WhatsApp o email: quando si registra e ti collega ai suoi cantieri, lo vedi qui sotto.
+        </p>
+        <form onSubmit={invitaCliente} style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <input
+            type="email"
+            placeholder="Email del cliente"
+            value={invEmail}
+            onChange={(e) => setInvEmail(e.target.value)}
+            required
+            style={{ flex: "2 1 220px", padding: "10px 12px", border: "1px solid #d1d5db", borderRadius: 8, fontSize: 15 }}
+          />
+          <input
+            placeholder="Nome (facoltativo)"
+            value={invNome}
+            onChange={(e) => setInvNome(e.target.value)}
+            style={{ flex: "1 1 160px", padding: "10px 12px", border: "1px solid #d1d5db", borderRadius: 8, fontSize: 15 }}
+          />
+          <button type="submit" style={btnPieno}>
+            Salva invito
+          </button>
+        </form>
+
+        {ultimoInvito && (
+          <div style={{ marginTop: 14, padding: 14, background: "#fff", border: "1px solid #e5e7eb", borderRadius: 12 }}>
+            <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 6 }}>Invito salvato. Ora mandalo a {ultimoInvito.nome || ultimoInvito.email}:</div>
+            <div style={{ fontSize: 13, color: "#4b5563", marginBottom: 10 }}>{testoInvito(ultimoInvito.nome)}</div>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <a
+                href={`https://wa.me/?text=${encodeURIComponent(testoInvito(ultimoInvito.nome))}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{ ...btnPieno, textDecoration: "none", background: "#16a34a" }}
+              >
+                Invia con WhatsApp
+              </a>
+              <a
+                href={`mailto:${encodeURIComponent(ultimoInvito.email)}?subject=${encodeURIComponent("Invito a GENESIVOX")}&body=${encodeURIComponent(testoInvito(ultimoInvito.nome))}`}
+                style={{ ...btnPieno, textDecoration: "none" }}
+              >
+                Invia con email
+              </a>
+              <button type="button" onClick={() => copiaTesto(testoInvito(ultimoInvito.nome))} style={btnVuoto}>
+                {copiato ? "Copiato" : "Copia testo"}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {inviti.length > 0 && (
+          <div style={{ marginTop: 16 }}>
+            <div style={{ fontSize: 14, color: "#4b5563", marginBottom: 8 }}>
+              {inviti.length} {inviti.length === 1 ? "invito" : "inviti"} · {inviti.filter((i) => i.stato !== "invitato").length} registrati ·{" "}
+              {inviti.filter((i) => i.stato === "con_cantieri").length} già al lavoro
+            </div>
+            <div style={{ display: "grid", gap: 8 }}>
+              {inviti.map((i) => (
+                <div
+                  key={i.id}
+                  style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap", background: "#fff", border: "1px solid #e5e7eb", borderRadius: 12, padding: "10px 14px" }}
+                >
+                  <div>
+                    <div style={{ fontWeight: 600 }}>{i.nome || i.email}</div>
+                    <div style={{ fontSize: 13, color: "#6b7280" }}>
+                      {i.nome ? `${i.email} · ` : ""}
+                      {formatoData(i.creato_il.slice(0, 10))}
+                      {i.cse_email ? ` · invitato da ${i.cse_email}` : ""}
+                    </div>
+                  </div>
+                  <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                    <span style={{ fontSize: 13, fontWeight: 600, color: STATO_INVITO[i.stato].colore, background: STATO_INVITO[i.stato].sfondo, padding: "4px 10px", borderRadius: 999 }}>
+                      {STATO_INVITO[i.stato].testo}
+                    </span>
+                    <button onClick={() => eliminaInvito(i.id)} style={{ ...btnVuoto, padding: "4px 10px", fontSize: 13 }} aria-label="Togli invito">
+                      Togli
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
 
       {errore && <div style={{ ...card, marginTop: 16, color: "#c0392b", background: "#fdecea", borderColor: "#f5c6c0" }}>{errore}</div>}
       {messaggio && <div style={{ ...card, marginTop: 16, color: "#166534", background: "#e6f6ec", borderColor: "#b7e4c7" }}>{messaggio}</div>}
