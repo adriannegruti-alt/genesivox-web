@@ -208,24 +208,19 @@ export default function CantieriPage() {
       <h1>I miei cantieri</h1>
 
       {(eCoordinatore || invitiDaGestire > 0) && (
-        <div style={{ margin: "16px 0", padding: 16, border: "1px solid #c7d7f5", borderRadius: 8, background: "#f7fafe" }}>
-          <strong>Collegamenti CSE / CSP</strong>
-          <p style={{ margin: "6px 0", fontSize: 14 }}>
-            {invitiDaGestire > 0
-              ? `Hai ${invitiDaGestire} ${invitiDaGestire === 1 ? "richiesta" : "richieste"} da gestire.`
-              : "Qui vedi i cantieri a cui sei collegato. Per entrare in un nuovo cantiere accetta un invito o chiedi accesso."}
-          </p>
-          <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
-            {eCoordinatore && (
-              <Link href="/cse" style={{ color: "#1a73e8", fontWeight: 600 }}>
-                Pannello CSE →
-              </Link>
-            )}
-            <Link href="/collegamenti-cse" style={{ color: "#1a73e8" }}>
-              Apri inviti e richieste →
-            </Link>
-          </div>
-        </div>
+        <Link
+          href="/cse"
+          style={{ display: "block", textDecoration: "none", color: "inherit", margin: "16px 0", background: "#fff", border: invitiDaGestire > 0 ? "1px solid #d68a00" : "1px solid #e5e7eb", borderRadius: 16, padding: 20, boxShadow: "0 1px 2px rgba(16,24,40,0.04)" }}
+        >
+          <div style={{ fontSize: 15, color: "#4b5563" }}>Pannello CSE / CSP</div>
+          <div style={{ fontSize: 22, fontWeight: 700, color: "#1e3a5f", margin: "6px 0" }}>Clienti, scadenze, inviti e richieste</div>
+          {invitiDaGestire > 0 && (
+            <div style={{ fontSize: 14, color: "#d68a00", fontWeight: 600 }}>
+              {invitiDaGestire} {invitiDaGestire === 1 ? "richiesta" : "richieste"} da gestire
+            </div>
+          )}
+          <div style={{ fontSize: 14, color: "#1a73e8", marginTop: 6 }}>Apri →</div>
+        </Link>
       )}
 
       {!soloCoordinatore && (
