@@ -64,7 +64,14 @@ export default function CantiereDettaglioPage() {
   const [puoGestirePersone, setPuoGestirePersone] = useState(false);
   const [puoNominareRuoliSpeciali, setPuoNominareRuoliSpeciali] = useState(false);
 
+  const [collegamentiCse, setCollegamentiCse] = useState<any[]>([]);
+  const [emailCse, setEmailCse] = useState("");
+  const [erroreCse, setErroreCse] = useState<string | null>(null);
+  const [messaggioCse, setMessaggioCse] = useState<string | null>(null);
+
   const ruoliSelezionabili = puoNominareRuoliSpeciali ? [...RUOLI_RISERVATI, ...RUOLI_BASE] : RUOLI_BASE;
+  // Il CSE/CSP non si aggiunge qui: si collega con invito e approvazione reciproca (sezione Coordinatore).
+  const ruoliAggiunta = ruoliSelezionabili.filter((r) => r.value !== "cse_csp");
 
   async function calcolaPermessi() {
     const { data: userData } = await supabase.auth.getUser();
@@ -172,6 +179,49 @@ export default function CantiereDettaglioPage() {
       return;
     }
     setMembri((m as unknown as Membro[]) || []);
+    caricaCollegamentiCse();
+  }
+
+  async function caricaCollegamentiCse() {
+    const { data } = await supabase.rpc("elenco_collegamenti_cse", { p_cantiere: cantiereId });
+    setCollegamentiCse((data as any[]) || []);
+  }
+
+  async function invitaCse(e: React.FormEvent) {
+    e.preventDefault();
+    setErroreCse(null);
+    setMessaggioCse(null);
+    const { error } = await supabase.rpc("invita_cse", { p_cantiere: cantiereId, p_email: emailCse.trim() });
+    if (error) {
+      setErroreCse(error.message);
+      return;
+    }
+    setMessaggioCse("Invito inviato. Il CSE/CSP lo vede nella sua pagina Collegamenti CSE/CSP: avvisalo anche tu.");
+    setEmailCse("");
+    caricaCollegamentiCse();
+  }
+
+  async function rispondiCollegamento(id: string, accetta: boolean) {
+    setErroreCse(null);
+    setMessaggioCse(null);
+    const { error } = await supabase.rpc("rispondi_collegamento_cse", { p_id: id, p_accetta: accetta });
+    if (error) {
+      setErroreCse(error.message);
+      return;
+    }
+    carica();
+  }
+
+  async function chiudiCollegamento(id: string, testo: string) {
+    if (!confirm(testo)) return;
+    setErroreCse(null);
+    setMessaggioCse(null);
+    const { error } = await supabase.rpc("chiudi_collegamento_cse", { p_id: id });
+    if (error) {
+      setErroreCse(error.message);
+      return;
+    }
+    carica();
   }
 
   useEffect(() => {
@@ -304,6 +354,84 @@ export default function CantiereDettaglioPage() {
         </div>
       )}
 
+      {(puoNominareRuoliSpeciali || collegamentiCse.length > 0) && (
+        <div style={{ margin: "16px 0", padding: 16, border: "1px solid #c7d7f5", borderRadius: 8, background: "#f7fafe" }}>
+          <h3 style={{ marginTop: 0 }}>Coordinatore (CSE / CSP)</h3>
+          <p style={{ fontSize: 13, color: "#555", marginTop: 0 }}>
+            Il CSE/CSP entra nel cantiere solo dopo il sì di entrambi: tu lo inviti e lui accetta, oppure lui chiede accesso e tu approvi.
+          </p>
+
+          {collegamentiCse.map((c: any) => (
+            <div
+              key={c.id}
+              style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, padding: "6px 0", borderTop: "1px solid #e1eafb", flexWrap: "wrap" }}
+            >
+              <span style={{ fontSize: 14 }}>
+                {c.cse_email}
+                {c.cse_impresa ? ` (${c.cse_impresa})` : ""} —{" "}
+                {c.stato === "approvato"
+                  ? "collegato"
+                  : c.origine === "invito_committente"
+                  ? "invito inviato, in attesa che accetti"
+                  : "ha chiesto accesso, in attesa della tua risposta"}
+              </span>
+              <span style={{ whiteSpace: "nowrap" }}>
+                {c.puo_rispondere && (
+                  <>
+                    <button onClick={() => rispondiCollegamento(c.id, true)} style={{ padding: "4px 10px", marginRight: 6 }}>
+                      Approva
+                    </button>
+                    <button onClick={() => rispondiCollegamento(c.id, false)} style={{ padding: "4px 10px", marginRight: 6 }}>
+                      Rifiuta
+                    </button>
+                  </>
+                )}
+                {c.puo_chiudere && (
+                  <button
+                    onClick={() =>
+                      chiudiCollegamento(
+                        c.id,
+                        c.stato === "approvato"
+                          ? `Chiudere il collegamento con ${c.cse_email}? Non vedrà più questo cantiere.`
+                          : "Ritirare questa richiesta?"
+                      )
+                    }
+                    style={{ padding: "4px 10px", color: "#c0392b", border: "1px solid #c0392b", borderRadius: 4, background: "none" }}
+                  >
+                    {c.stato === "approvato" ? "Chiudi collegamento" : "Ritira"}
+                  </button>
+                )}
+              </span>
+            </div>
+          ))}
+
+          {puoNominareRuoliSpeciali && (
+            <form onSubmit={invitaCse} style={{ marginTop: 10 }}>
+              <div style={{ display: "flex", gap: 8 }}>
+                <input
+                  type="email"
+                  placeholder="Email del CSE/CSP (deve essere registrato come coordinatore)"
+                  value={emailCse}
+                  onChange={(e) => setEmailCse(e.target.value)}
+                  required
+                  style={{ flex: 1, padding: 8 }}
+                />
+                <button type="submit" style={{ padding: "8px 16px" }}>
+                  Invita CSE/CSP
+                </button>
+              </div>
+              {cantiere?.qr_token && (
+                <p style={{ fontSize: 12, color: "#666", margin: "8px 0 0" }}>
+                  Codice cantiere da dare al CSE/CSP se vuole chiedere lui l'accesso: <strong>{String(cantiere.qr_token)}</strong>
+                </p>
+              )}
+            </form>
+          )}
+          {erroreCse && <p style={{ color: "red", marginBottom: 0 }}>{erroreCse}</p>}
+          {messaggioCse && <p style={{ color: "green", marginBottom: 0 }}>{messaggioCse}</p>}
+        </div>
+      )}
+
       <table style={{ width: "100%", borderCollapse: "collapse", marginBottom: 24 }}>
         <thead>
           <tr style={{ textAlign: "left", borderBottom: "1px solid #ccc" }}>
@@ -419,20 +547,20 @@ export default function CantiereDettaglioPage() {
                 const nuovoRuolo = e.target.value;
                 setRuoloNuovo(nuovoRuolo);
                 if (!attivitaNuovo && !attivitaModificataAMano) {
-                  const etichetta = ruoliSelezionabili.find((r) => r.value === nuovoRuolo)?.label;
+                  const etichetta = ruoliAggiunta.find((r) => r.value === nuovoRuolo)?.label;
                   if (etichetta) setAttivitaNuovo(etichetta);
                 }
               }}
               style={{ width: "100%", padding: 8 }}
             >
-              {ruoliSelezionabili.map((r) => (
+              {ruoliAggiunta.map((r) => (
                 <option key={r.value} value={r.value}>
                   {r.label}
                 </option>
               ))}
             </select>
             <p style={{ fontSize: 12, color: "#888", margin: "4px 0 0" }}>
-              Committente e Impresa edile non sono qui: vengono assegnati automaticamente/dalla pagina delle imprese.
+              Committente e Impresa edile non sono qui: vengono assegnati automaticamente/dalla pagina delle imprese. Il CSE/CSP si collega con l'invito nella sezione Coordinatore.
             </p>
           </div>
           <div style={{ marginBottom: 8 }}>
