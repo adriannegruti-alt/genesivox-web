@@ -151,6 +151,12 @@ export default function PannelloCsePage() {
   const [copiato, setCopiato] = useState(false);
   const [nomeProf, setNomeProf] = useState("");
   const [logoOk, setLogoOk] = useState(true);
+  const [marchio, setMarchio] = useState<{ nome: string; telefono: string; logo: string }>({ nome: "", telefono: "", logo: "" });
+  const [modificaMarchio, setModificaMarchio] = useState(false);
+  const [mNome, setMNome] = useState("");
+  const [mTel, setMTel] = useState("");
+  const [mLogo, setMLogo] = useState("");
+  const [caricaLogo, setCaricaLogo] = useState(false);
   const [uid, setUid] = useState<string | null>(null);
   const [collegamenti, setCollegamenti] = useState<Collegamento[]>([]);
   const [codice, setCodice] = useState("");
@@ -170,6 +176,9 @@ export default function PannelloCsePage() {
       const mail = (prof?.email || userData.user.email || "").trim();
       setNomeProf(imp || mail.split("@")[0]);
     }
+    const rm = await supabase.rpc("mio_marchio_cse");
+    const m = ((rm.data as any[]) || [])[0];
+    if (m) setMarchio({ nome: m.nome_studio || "", telefono: m.telefono || "", logo: m.logo_url || "" });
     const ri = await supabase.rpc("elenco_inviti_clienti_cse");
     if (!ri.error) setInviti((ri.data as InvitoCliente[]) || []);
     const rl = await supabase.rpc("elenco_collegamenti_cse", { p_cantiere: null });
@@ -188,13 +197,64 @@ export default function PannelloCsePage() {
     carica();
   }, []);
 
+  function nomeVisibile(): string {
+    return marchio.nome || nomeProf || "il suo CSE/CSP";
+  }
+
   function testoInvito(nome: string): string {
     const saluto = nome ? `Buongiorno ${nome}` : "Buongiorno";
+    const sito = typeof window !== "undefined" ? window.location.origin : "https://app.genesivox.com";
+    const tel = marchio.telefono ? ` Per qualsiasi dubbio mi trova al ${marchio.telefono}.` : "";
     return (
-      `${saluto}, per seguire la sicurezza dei suoi cantieri uso GENESIVOX, una piattaforma che tiene documenti, scadenze e verbali in un unico posto. ` +
-      `Può registrarsi qui: ${typeof window !== "undefined" ? window.location.origin : "https://app.genesivox.com"} . ` +
-      `Poi crea il cantiere e mi invita come CSE/CSP dalla scheda "Persone": potrò seguirlo senza scambi di email e carte.`
+      `${saluto}, sono ${nomeVisibile()}. Per seguire la sicurezza dei suoi cantieri le propongo GENESIVOX, la piattaforma che uso per tenere documenti, scadenze e verbali in un unico posto. ` +
+      `Può registrarsi qui: ${sito} . Poi crea il cantiere e mi invita come CSE/CSP dalla scheda "Persone": potrò seguirlo senza scambi di email e carte.${tel}`
     );
+  }
+
+  function apriModificaMarchio() {
+    setMNome(marchio.nome || nomeProf);
+    setMTel(marchio.telefono);
+    setMLogo(marchio.logo);
+    setModificaMarchio(true);
+  }
+
+  async function caricaFileLogo(e: React.ChangeEvent<HTMLInputElement>) {
+    const f = e.target.files?.[0];
+    if (!f || !uid) return;
+    setErrore(null);
+    if (!["image/png", "image/jpeg", "image/webp"].includes(f.type)) {
+      setErrore("Il logo deve essere un'immagine PNG, JPG o WEBP.");
+      return;
+    }
+    if (f.size > 1024 * 1024) {
+      setErrore("Il logo è troppo pesante: massimo 1 MB.");
+      return;
+    }
+    setCaricaLogo(true);
+    const est = f.type === "image/png" ? "png" : f.type === "image/webp" ? "webp" : "jpg";
+    const percorso = `${uid}/logo-${Date.now()}.${est}`;
+    const { error } = await supabase.storage.from("loghi-studio").upload(percorso, f, { upsert: true, contentType: f.type });
+    if (error) {
+      setErrore("Non riesco a caricare il logo (" + error.message + ").");
+    } else {
+      const { data } = supabase.storage.from("loghi-studio").getPublicUrl(percorso);
+      setMLogo(data.publicUrl);
+    }
+    setCaricaLogo(false);
+  }
+
+  async function salvaMarchio(e: React.FormEvent) {
+    e.preventDefault();
+    setErrore(null);
+    const { error } = await supabase.rpc("salva_marchio_cse", { p_nome: mNome, p_telefono: mTel, p_logo_url: mLogo });
+    if (error) {
+      setErrore(error.message);
+      return;
+    }
+    setModificaMarchio(false);
+    setLogoOk(true);
+    setMessaggio("Il tuo ambiente è stato aggiornato.");
+    carica();
   }
 
   async function invitaCliente(e: React.FormEvent) {
@@ -301,17 +361,76 @@ export default function PannelloCsePage() {
           ← I miei cantieri
         </Link>
       </p>
-      <div style={{ ...card, marginTop: 12, display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
-        {logoOk && (
-          <img src="/icon-192.png" alt="GENESIVOX" width={56} height={56} style={{ borderRadius: 12 }} onError={() => setLogoOk(false)} />
+      <div style={{ ...card, marginTop: 12 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
+          {logoOk && (
+            <img
+              src={marchio.logo || "/logo-256.png"}
+              alt={nomeVisibile()}
+              width={56}
+              height={56}
+              style={{ borderRadius: 12, objectFit: "contain" }}
+              onError={() => setLogoOk(false)}
+            />
+          )}
+          <div style={{ flex: 1, minWidth: 200 }}>
+            <div style={{ fontSize: 13, color: "#6b7280", letterSpacing: 0.5 }}>AMBIENTE DI LAVORO CSE / CSP</div>
+            <div style={{ fontSize: 30, fontWeight: 700, color: BLU, lineHeight: 1.2 }}>{marchio.nome || nomeProf || "Il tuo studio"}</div>
+            {marchio.telefono && <div style={{ fontSize: 14, color: "#6b7280" }}>Tel. {marchio.telefono}</div>}
+          </div>
+          <div style={{ textAlign: "right" }}>
+            <div style={{ fontSize: 13, color: "#6b7280" }}>
+              con <strong style={{ color: BLU }}>GENESIVOX</strong>
+            </div>
+            <button onClick={apriModificaMarchio} style={{ ...btnVuoto, marginTop: 6, padding: "4px 12px", fontSize: 13 }}>
+              Personalizza
+            </button>
+          </div>
+        </div>
+
+        {modificaMarchio && (
+          <form onSubmit={salvaMarchio} style={{ marginTop: 16, paddingTop: 16, borderTop: "1px solid #e5e7eb", display: "grid", gap: 12 }}>
+            <div style={{ fontSize: 14, color: "#4b5563" }}>
+              Nome e logo li vedono i tuoi clienti: nel loro cantiere compare "Il tuo CSE/CSP" con il tuo marchio.
+            </div>
+            <input
+              placeholder="Nome del tuo studio o il tuo nome"
+              value={mNome}
+              onChange={(e) => setMNome(e.target.value)}
+              required
+              maxLength={80}
+              style={{ padding: "10px 12px", border: "1px solid #d1d5db", borderRadius: 8, fontSize: 15 }}
+            />
+            <input
+              placeholder="Telefono (facoltativo)"
+              value={mTel}
+              onChange={(e) => setMTel(e.target.value)}
+              maxLength={30}
+              style={{ padding: "10px 12px", border: "1px solid #d1d5db", borderRadius: 8, fontSize: 15 }}
+            />
+            <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+              {mLogo && <img src={mLogo} alt="Anteprima logo" width={56} height={56} style={{ borderRadius: 12, objectFit: "contain", border: "1px solid #e5e7eb" }} />}
+              <label style={{ ...btnVuoto, display: "inline-block" }}>
+                {caricaLogo ? "Carico..." : mLogo ? "Cambia logo" : "Carica il tuo logo"}
+                <input type="file" accept="image/png,image/jpeg,image/webp" onChange={caricaFileLogo} style={{ display: "none" }} />
+              </label>
+              {mLogo && (
+                <button type="button" onClick={() => setMLogo("")} style={btnVuoto}>
+                  Togli logo
+                </button>
+              )}
+              <span style={{ fontSize: 12, color: "#6b7280" }}>PNG, JPG o WEBP, massimo 1 MB. Meglio quadrato.</span>
+            </div>
+            <div style={{ display: "flex", gap: 8 }}>
+              <button type="submit" style={btnPieno} disabled={caricaLogo}>
+                Salva
+              </button>
+              <button type="button" onClick={() => setModificaMarchio(false)} style={btnVuoto}>
+                Annulla
+              </button>
+            </div>
+          </form>
         )}
-        <div style={{ flex: 1, minWidth: 200 }}>
-          <div style={{ fontSize: 13, color: "#6b7280", letterSpacing: 0.5 }}>AMBIENTE DI LAVORO CSE / CSP</div>
-          <div style={{ fontSize: 30, fontWeight: 700, color: BLU, lineHeight: 1.2 }}>{nomeProf || "Il tuo studio"}</div>
-        </div>
-        <div style={{ fontSize: 13, color: "#6b7280", textAlign: "right" }}>
-          con <strong style={{ color: BLU }}>GENESIVOX</strong>
-        </div>
       </div>
       <p style={{ fontSize: 18, color: "#6b7280", margin: "16px 0 0" }}>Cosa richiede la tua attenzione oggi.</p>
 
