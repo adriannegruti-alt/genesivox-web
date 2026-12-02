@@ -253,6 +253,7 @@ export default function PannelloCsePage() {
     }
     setModificaMarchio(false);
     setLogoOk(true);
+    window.dispatchEvent(new Event("marchio-cse-aggiornato"));
     setMessaggio("Il tuo ambiente è stato aggiornato.");
     carica();
   }
