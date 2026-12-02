@@ -56,6 +56,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const [utente, setUtente] = useState<{ email: string } | null>(null);
   const [autoritaControllo, setAutoritaControllo] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [eCse, setECse] = useState(false);
+  const [marchioCse, setMarchioCse] = useState<{ nome: string; logo: string }>({ nome: "", logo: "" });
+  const [logoCseKo, setLogoCseKo] = useState(false);
   const [menuAperto, setMenuAperto] = useState<"cantieri" | "archivio" | null>(null);
 
   const [cantieri, setCantieri] = useState<Cantiere[]>([]);
@@ -86,11 +89,23 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         if (data?.user) {
           const { data: profilo } = await supabase
             .from("profili")
-            .select("autorita_controllo, ruolo")
+            .select("autorita_controllo, ruolo, impresa")
             .eq("id", data.user.id)
             .maybeSingle();
           setAutoritaControllo(!!profilo?.autorita_controllo);
           setIsAdmin(profilo?.ruolo === "admin");
+          const csePro = profilo?.ruolo === "coordinatore";
+          setECse(csePro);
+          if (csePro) {
+            const { data: m } = await supabase.rpc("mio_marchio_cse");
+            const r = ((m as any[]) || [])[0];
+            const mail = data.user.email ?? "";
+            setMarchioCse({
+              nome: r?.nome_studio || (profilo?.impresa || "").trim() || mail.split("@")[0],
+              logo: r?.logo_url || "",
+            });
+            setLogoCseKo(false);
+          }
         } else if (!paginaPubblica && navigator.onLine) {
           // Nessuno loggato, la pagina non è pubblica, e siamo online: manda al login.
           // Se invece siamo offline, non forziamo il logout — probabilmente eri già
@@ -104,6 +119,20 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     }
     carica();
   }, [pathname]);
+
+  useEffect(() => {
+    function aggiorna() {
+      supabase.rpc("mio_marchio_cse").then(({ data: m }: { data: any }) => {
+        const r = ((m as any[]) || [])[0];
+        if (r) {
+          setMarchioCse((p) => ({ nome: r.nome_studio || p.nome, logo: r.logo_url || "" }));
+          setLogoCseKo(false);
+        }
+      });
+    }
+    window.addEventListener("marchio-cse-aggiornato", aggiorna);
+    return () => window.removeEventListener("marchio-cse-aggiornato", aggiorna);
+  }, []);
 
   async function apriMenuCantieri() {
     setMenuAperto("cantieri");
@@ -213,6 +242,40 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             <img src="/logo-256.png" alt="" width={28} height={28} style={{ display: "block" }} />
             GENESIVOX
           </Link>
+          {eCse && marchioCse.nome && (
+            <Link
+              href="/cse"
+              onClick={() => setMenuAperto(null)}
+              title={marchioCse.nome}
+              style={{
+                marginRight: 14,
+                paddingLeft: 14,
+                borderLeft: `1px solid ${COLORE_BORDO_BARRA}`,
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 8,
+                textDecoration: "none",
+                color: COLORE_TESTO,
+                fontWeight: 600,
+                fontSize: 15,
+                maxWidth: 280,
+              }}
+            >
+              {marchioCse.logo && !logoCseKo && (
+                <img
+                  src={marchioCse.logo}
+                  alt=""
+                  width={28}
+                  height={28}
+                  style={{ display: "block", borderRadius: 6, objectFit: "contain" }}
+                  onError={() => setLogoCseKo(true)}
+                />
+              )}
+              <span className="cse-nome-barra" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                {marchioCse.nome}
+              </span>
+            </Link>
+          )}
           <button
             onClick={() => (menuAperto === "cantieri" ? setMenuAperto(null) : apriMenuCantieri())}
             style={stileBottoneMenu(menuAperto === "cantieri")}
@@ -226,6 +289,15 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             Archivio
           </button>
       
+          {eCse && (
+            <Link
+              href="/cse"
+              onClick={() => setMenuAperto(null)}
+              style={stileLinkMenu(!!pathname?.startsWith("/cse") || !!pathname?.startsWith("/collegamenti-cse"))}
+            >
+              Pannello CSE
+            </Link>
+          )}
           {!autoritaControllo && (
             <Link
               href="/lavoratori"
@@ -302,6 +374,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           )}
         </div>
       </div>
+
+      <style>{`@media (max-width: 700px) { .cse-nome-barra { display: none; } }`}</style>
 
       <StatoConnessione />
 
