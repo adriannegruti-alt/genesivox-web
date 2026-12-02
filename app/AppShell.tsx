@@ -258,19 +258,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                 color: COLORE_TESTO,
                 fontWeight: 600,
                 fontSize: 15,
-                maxWidth: 280,
+                maxWidth: 200,
               }}
             >
-              {marchioCse.logo && !logoCseKo && (
-                <img
-                  src={marchioCse.logo}
-                  alt=""
-                  width={28}
-                  height={28}
-                  style={{ display: "block", borderRadius: 6, objectFit: "contain" }}
-                  onError={() => setLogoCseKo(true)}
-                />
-              )}
               <span className="cse-nome-barra" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                 {marchioCse.nome}
               </span>
@@ -375,7 +365,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </div>
 
-      <style>{`@media (max-width: 700px) { .cse-nome-barra { display: none; } }`}</style>
+      <style>{`@media (max-width: 900px) { .cse-nome-barra { display: none; } }`}</style>
 
       <StatoConnessione />
 
