@@ -57,6 +57,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const [autoritaControllo, setAutoritaControllo] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
   const [eCse, setECse] = useState(false);
+  const [csePuro, setCsePuro] = useState(false);
   const [marchioCse, setMarchioCse] = useState<{ nome: string; logo: string }>({ nome: "", logo: "" });
   const [logoCseKo, setLogoCseKo] = useState(false);
   const [menuAperto, setMenuAperto] = useState<"cantieri" | "archivio" | null>(null);
@@ -89,13 +90,14 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         if (data?.user) {
           const { data: profilo } = await supabase
             .from("profili")
-            .select("autorita_controllo, ruolo, impresa")
+            .select("autorita_controllo, ruolo, impresa, tipo_account")
             .eq("id", data.user.id)
             .maybeSingle();
           setAutoritaControllo(!!profilo?.autorita_controllo);
           setIsAdmin(profilo?.ruolo === "admin");
           const csePro = profilo?.ruolo === "coordinatore";
           setECse(csePro);
+          setCsePuro(csePro && !profilo?.tipo_account);
           if (csePro) {
             const { data: m } = await supabase.rpc("mio_marchio_cse");
             const r = ((m as any[]) || [])[0];
@@ -288,7 +290,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               Pannello CSE
             </Link>
           )}
-          {!autoritaControllo && (
+          {!autoritaControllo && !csePuro && (
             <Link
               href="/lavoratori"
               onClick={() => setMenuAperto(null)}
@@ -297,7 +299,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               Lavoratori
             </Link>
           )}
-          {!autoritaControllo && (
+          {!autoritaControllo && !csePuro && (
             <Link
               href="/scadenze"
               onClick={() => setMenuAperto(null)}
@@ -306,7 +308,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               Scadenze
             </Link>
           )}
-          {!autoritaControllo && (
+          {!autoritaControllo && !csePuro && (
             <Link
               href="/lavoratori/accessi"
               onClick={() => setMenuAperto(null)}
