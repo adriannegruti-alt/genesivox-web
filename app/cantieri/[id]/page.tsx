@@ -13,6 +13,8 @@ const FORMATI = [
 ];
 const MARGINE_MM = 10;
 
+type CseCantiere = { cse_id: string; nome: string; telefono: string | null; email: string | null; logo_url: string | null };
+
 export default function PanoramicaCantierePage() {
   const params = useParams();
   const cantiereId = params.id as string;
@@ -20,6 +22,8 @@ export default function PanoramicaCantierePage() {
   const [cantiere, setCantiere] = useState<any>(null);
   const [azienda, setAzienda] = useState<string>("");
   const [dimensione, setDimensione] = useState<number>(10);
+  const [cseLista, setCseLista] = useState<CseCantiere[]>([]);
+  const [logoKo, setLogoKo] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     async function carica() {
@@ -39,6 +43,10 @@ export default function PanoramicaCantierePage() {
           .single();
         if (creatore?.impresa) setAzienda(creatore.impresa);
       }
+
+      // CSE/CSP collegato (con approvazione di entrambi) e il suo marchio
+      const { data: cse } = await supabase.rpc("cse_del_cantiere", { p_cantiere: cantiereId });
+      setCseLista((cse as CseCantiere[]) || []);
     }
     if (cantiereId) carica();
   }, [cantiereId]);
@@ -98,6 +106,50 @@ export default function PanoramicaCantierePage() {
           </p>
         )}
       </div>
+
+      {cseLista.map((c) => (
+        <div
+          key={c.cse_id}
+          style={{
+            margin: "16px 0",
+            padding: 16,
+            border: "1px solid #e5e7eb",
+            borderRadius: 16,
+            display: "flex",
+            alignItems: "center",
+            gap: 14,
+            flexWrap: "wrap",
+            background: "#fff",
+          }}
+        >
+          {c.logo_url && !logoKo[c.cse_id] && (
+            <img
+              src={c.logo_url}
+              alt={c.nome}
+              width={52}
+              height={52}
+              style={{ borderRadius: 10, objectFit: "contain" }}
+              onError={() => setLogoKo((p) => ({ ...p, [c.cse_id]: true }))}
+            />
+          )}
+          <div>
+            <div style={{ fontSize: 12, color: "#6b7280", letterSpacing: 0.5 }}>CSE / CSP DEL CANTIERE</div>
+            <div style={{ fontSize: 18, fontWeight: 700, color: "#1e3a5f" }}>{c.nome}</div>
+            <div style={{ fontSize: 14, color: "#4b5563" }}>
+              {c.telefono && (
+                <a href={`tel:${c.telefono.replace(/\s+/g, "")}`} style={{ color: "#1a73e8", textDecoration: "none", marginRight: 12 }}>
+                  Tel. {c.telefono}
+                </a>
+              )}
+              {c.email && (
+                <a href={`mailto:${c.email}`} style={{ color: "#1a73e8", textDecoration: "none" }}>
+                  {c.email}
+                </a>
+              )}
+            </div>
+          </div>
+        </div>
+      ))}
 
       <div style={{ margin: "16px 0", padding: 16, border: "1px solid #ddd", borderRadius: 8, textAlign: "center" }}>
         <h3>QR-code del cantiere</h3>
