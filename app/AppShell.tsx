@@ -244,30 +244,6 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             <img src="/logo-256.png" alt="" width={28} height={28} style={{ display: "block" }} />
             GENESIVOX
           </Link>
-          {eCse && marchioCse.nome && (
-            <Link
-              href="/cse"
-              onClick={() => setMenuAperto(null)}
-              title={marchioCse.nome}
-              style={{
-                marginRight: 14,
-                paddingLeft: 14,
-                borderLeft: `1px solid ${COLORE_BORDO_BARRA}`,
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 8,
-                textDecoration: "none",
-                color: COLORE_TESTO,
-                fontWeight: 600,
-                fontSize: 15,
-                maxWidth: 200,
-              }}
-            >
-              <span className="cse-nome-barra" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                {marchioCse.nome}
-              </span>
-            </Link>
-          )}
           <button
             onClick={() => (menuAperto === "cantieri" ? setMenuAperto(null) : apriMenuCantieri())}
             style={stileBottoneMenu(menuAperto === "cantieri")}
@@ -342,7 +318,21 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                   border: `1px solid ${COLORE_BORDO_BARRA}`,
                 }}
               >
-                {utente.email}
+                {eCse && marchioCse.nome ? (
+                  <span style={{ display: "block", lineHeight: 1.25, maxWidth: 230 }}>
+                    <span
+                      className="cse-nome-barra"
+                      style={{ display: "block", fontWeight: 700, color: "#1e3a5f", fontSize: 14, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+                    >
+                      {marchioCse.nome}
+                    </span>
+                    <span style={{ display: "block", fontSize: 11, color: "#6b7280", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      {utente.email}
+                    </span>
+                  </span>
+                ) : (
+                  utente.email
+                )}
               </Link>
               <button
                 onClick={() => {
@@ -367,7 +357,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </div>
 
-      <style>{`@media (max-width: 900px) { .cse-nome-barra { display: none; } }`}</style>
+      <style>{`@media (max-width: 700px) { .cse-nome-barra { display: none !important; } }`}</style>
 
       <StatoConnessione />
 
