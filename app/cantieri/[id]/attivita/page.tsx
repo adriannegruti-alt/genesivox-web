@@ -45,6 +45,14 @@ const COLORI_GRAVITA: Record<string, { bg: string; fg: string }> = {
   alta: { bg: "#fdecea", fg: "#c0392b" },
 };
 
+type Persona = { id: string; email: string; nome?: string | null };
+
+// "Nome impresa — email": il nome dell'impresa e' piu' facile da riconoscere dell'indirizzo
+function etichettaPersona(p: { email: string; nome?: string | null }): string {
+  const n = (p.nome || "").trim();
+  return n && n.toLowerCase() !== p.email.toLowerCase() ? `${n} — ${p.email}` : p.email;
+}
+
 const ETICHETTA_STATO: Record<string, string> = { aperta: "Aperta", in_corso: "In corso", chiusa: "Chiusa" };
 
 const stilePulsante: React.CSSProperties = {
@@ -63,7 +71,9 @@ export default function AttivitaPage() {
   const [mioId, setMioId] = useState<string | null>(null);
   const [puoCreare, setPuoCreare] = useState(false);
   const [righe, setRighe] = useState<Riga[]>([]);
-  const [persone, setPersone] = useState<{ id: string; email: string }[]>([]);
+  const [persone, setPersone] = useState<Persona[]>([]);
+  const [cercaP, setCercaP] = useState("");
+  const [cercaA, setCercaA] = useState("");
   const [caricamento, setCaricamento] = useState(true);
   const [errore, setErrore] = useState<string | null>(null);
   const [messaggio, setMessaggio] = useState<string | null>(null);
@@ -80,7 +90,7 @@ export default function AttivitaPage() {
   const [salvataggio, setSalvataggio] = useState(false);
   const [eCse, setECse] = useState(false);
   const [formPrescrizione, setFormPrescrizione] = useState(false);
-  const [persCse, setPersCse] = useState<{ id: string; email: string; impresa: string }[]>([]);
+  const [persCse, setPersCse] = useState<Persona[]>([]);
   const [pTitolo, setPTitolo] = useState("");
   const [pDescr, setPDescr] = useState("");
   const [pGrav, setPGrav] = useState("media");
@@ -118,33 +128,40 @@ export default function AttivitaPage() {
 
     const { data: membri } = await supabase
       .from("cantiere_membri")
-      .select("profilo_id, stato, profili!cantiere_membri_profilo_id_fkey(email)")
+      .select("profilo_id, stato, nome_impresa, profili!cantiere_membri_profilo_id_fkey(email, impresa)")
       .eq("cantiere_id", cantiereId);
     const visti = new Set<string>();
-    const lista: { id: string; email: string }[] = [];
+    const lista: Persona[] = [];
     (membri || []).forEach((m: any) => {
       if (m.stato !== "approvato" || !m.profilo_id || visti.has(m.profilo_id)) return;
       visti.add(m.profilo_id);
-      lista.push({ id: m.profilo_id, email: m.profili?.email ?? "(email sconosciuta)" });
+      lista.push({ id: m.profilo_id, email: m.profili?.email ?? "(email sconosciuta)", nome: (m.nome_impresa || "").trim() || (m.profili?.impresa || "").trim() || null });
     });
     // Anche chi ha creato il cantiere può essere assegnato
     const { data: cant } = await supabase.from("cantieri").select("creato_da").eq("id", cantiereId).maybeSingle();
     if (cant?.creato_da && !visti.has(cant.creato_da)) {
-      const { data: cr } = await supabase.from("profili").select("email").eq("id", cant.creato_da).maybeSingle();
-      lista.push({ id: cant.creato_da, email: cr?.email ?? "(creatore del cantiere)" });
+      const { data: cr } = await supabase.from("profili").select("email, impresa").eq("id", cant.creato_da).maybeSingle();
+      lista.push({ id: cant.creato_da, email: cr?.email ?? "(creatore del cantiere)", nome: (cr?.impresa || "").trim() || null });
     }
 
     const { data: cseFlag } = await supabase.rpc("sono_cse_del_cantiere", { p_cantiere: cantiereId });
     setECse(cseFlag === true);
     if (cseFlag === true) {
-      const { data: pc } = await supabase.rpc("persone_assegnabili_cse", { p_cantiere: cantiereId });
-      setPersCse((pc as any[]) || []);
-      ((pc as any[]) || []).forEach((p: any) => {
-        if (!visti.has(p.id)) {
-          visti.add(p.id);
-          lista.push({ id: p.id, email: p.email });
-        }
-      });
+      const { data: pc, error: errPc } = await supabase.rpc("persone_assegnabili_cse", { p_cantiere: cantiereId });
+      if (errPc) {
+        // Manca l'aggiornamento 0079 sul database: usiamo l'elenco dei membri e lo segnaliamo
+        setPersCse(lista);
+        setErrore("Per scrivere le prescrizioni manca un aggiornamento del database (0079). " + errPc.message);
+      } else {
+        const lis = ((pc as any[]) || []).map((p: any) => ({ id: p.id, email: p.email, nome: p.impresa })) as Persona[];
+        setPersCse(lis);
+        lis.forEach((p) => {
+          if (!visti.has(p.id)) {
+            visti.add(p.id);
+            lista.push(p);
+          }
+        });
+      }
     }
     setPuoCreare(puo === true);
     setRighe((elenco || []) as Riga[]);
@@ -199,7 +216,8 @@ export default function AttivitaPage() {
 
   function emailDi(id: string | null): string {
     if (!id) return "nessuno";
-    return persone.find((p) => p.id === id)?.email ?? "altro utente";
+    const p = persone.find((x) => x.id === id);
+    return p ? (p.nome && p.nome.trim() ? p.nome : p.email) : "altro utente";
   }
 
   async function dopoSalvataggio(testoOk: string) {
@@ -485,13 +503,22 @@ export default function AttivitaPage() {
             <label style={{ fontSize: 14 }}>
               Rivolta a *
               <br />
-              <select value={pAssegna} onChange={(e) => setPAssegna(e.target.value)} required style={{ padding: 6, maxWidth: 280 }}>
+              <input
+                placeholder="Cerca impresa o email"
+                value={cercaP}
+                onChange={(e) => setCercaP(e.target.value)}
+                style={{ padding: 6, width: 280, boxSizing: "border-box", marginBottom: 4 }}
+              />
+              <br />
+              <select value={pAssegna} onChange={(e) => setPAssegna(e.target.value)} required size={persCse.length > 6 ? 6 : undefined} style={{ padding: 6, width: 280 }}>
                 <option value="">— scegli —</option>
-                {persCse.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.impresa || p.email}
-                  </option>
-                ))}
+                {persCse
+                  .filter((p) => !cercaP.trim() || etichettaPersona(p).toLowerCase().includes(cercaP.trim().toLowerCase()) || p.id === pAssegna)
+                  .map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {etichettaPersona(p)}
+                    </option>
+                  ))}
               </select>
             </label>
             <label style={{ fontSize: 14 }}>
@@ -569,13 +596,22 @@ export default function AttivitaPage() {
             <label style={{ fontSize: 14 }}>
               Assegna a
               <br />
-              <select value={assegnataA} onChange={(e) => setAssegnataA(e.target.value)} style={{ padding: 6, maxWidth: 280 }}>
+              <input
+                placeholder="Cerca impresa o email"
+                value={cercaA}
+                onChange={(e) => setCercaA(e.target.value)}
+                style={{ padding: 6, width: 280, boxSizing: "border-box", marginBottom: 4 }}
+              />
+              <br />
+              <select value={assegnataA} onChange={(e) => setAssegnataA(e.target.value)} size={persone.length > 6 ? 6 : undefined} style={{ padding: 6, width: 280 }}>
                 <option value="">— nessuno —</option>
-                {persone.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.email}
-                  </option>
-                ))}
+                {persone
+                  .filter((p) => !cercaA.trim() || etichettaPersona(p).toLowerCase().includes(cercaA.trim().toLowerCase()) || p.id === assegnataA)
+                  .map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {etichettaPersona(p)}
+                    </option>
+                  ))}
               </select>
             </label>
             <label style={{ fontSize: 14 }}>
