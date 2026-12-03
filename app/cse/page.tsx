@@ -178,6 +178,7 @@ export default function PannelloCsePage() {
   const [aperto, setAperto] = useState<string | null>(null);
   const [vista, setVista] = useState<"pannello" | "clienti" | "rossi" | "gialli" | "collegamenti">("pannello");
   const [ricerca, setRicerca] = useState("");
+  const [posDaEsaminare, setPosDaEsaminare] = useState<any[]>([]);
   const [caricamento, setCaricamento] = useState(true);
   const [errore, setErrore] = useState<string | null>(null);
 
@@ -209,6 +210,8 @@ export default function PannelloCsePage() {
       setCantieri((rc.data as RigaCantiere[]) || []);
     }
     if (!ru.error) setUrgenze((ru.data as Urgenza[]) || []);
+    const rp = await supabase.rpc("pos_da_esaminare_cse");
+    if (!rp.error) setPosDaEsaminare((rp.data as any[]) || []);
     setCaricamento(false);
   }
 
@@ -868,6 +871,28 @@ export default function PannelloCsePage() {
                     )
                   )}
                 </div>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+
+      {posDaEsaminare.length > 0 && (
+        <>
+          <h2 style={{ fontSize: 22, margin: "32px 0 12px", color: "#111827" }}>POS da esaminare ({posDaEsaminare.length})</h2>
+          <div style={{ display: "grid", gap: 12 }}>
+            {posDaEsaminare.map((p) => (
+              <div key={p.documento_id} style={{ ...card, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap", borderLeft: `6px solid ${COLORI.giallo}` }}>
+                <div>
+                  <div style={{ fontSize: 17, fontWeight: 700, color: BLU }}>{p.impresa_nome}</div>
+                  <div style={{ fontSize: 14, color: "#6b7280" }}>Cantiere: {p.cantiere_nome}</div>
+                  <div style={{ fontSize: 14, color: "#4b5563", marginTop: 4 }}>
+                    {p.rinvio ? "Ha risposto alla tua nota o caricato una nuova versione" : "Nuovo POS caricato"} · {formatoData(String(p.caricato_il).slice(0, 10))}
+                  </div>
+                </div>
+                <Link href={`/cantieri/${p.cantiere_id}/pos`} style={{ ...btnPieno, textDecoration: "none" }}>
+                  Esamina il POS
+                </Link>
               </div>
             ))}
           </div>
