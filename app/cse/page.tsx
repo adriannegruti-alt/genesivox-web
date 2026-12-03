@@ -960,7 +960,7 @@ export default function PannelloCsePage() {
                       ({formatoData(u.scadenza)})
                     </div>
                   </div>
-                  <Link href={u.tipo === "attivita" ? `/cantieri/${u.cantiere_id}/attivita` : `/cantieri/${u.cantiere_id}`} style={linkBtn}>
+                  <Link href={u.tipo === "attivita" ? `/cantieri/${u.cantiere_id}/attivita` : String(u.titolo).trim().toLowerCase() === "pos" ? `/cantieri/${u.cantiere_id}/pos` : `/cantieri/${u.cantiere_id}`} style={linkBtn}>
                     Apri
                   </Link>
                 </div>
