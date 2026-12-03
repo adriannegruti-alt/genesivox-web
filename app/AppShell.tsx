@@ -49,10 +49,18 @@ function stileBottoneMenu(attivo: boolean): React.CSSProperties {
   };
 }
 
-function Pallino({ n }: { n: number }) {
+function Pallino({ n, onVai }: { n: number; onVai?: () => void }) {
   if (n <= 0) return null;
   return (
     <span
+      role="button"
+      title="Apri l'elenco delle cose da fare"
+      onClick={(e) => {
+        if (!onVai) return;
+        e.preventDefault();
+        e.stopPropagation();
+        onVai();
+      }}
       aria-label={`${n} da gestire`}
       style={{
         display: "inline-block",
@@ -161,6 +169,13 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     }
     window.addEventListener("marchio-cse-aggiornato", aggiorna);
     return () => window.removeEventListener("marchio-cse-aggiornato", aggiorna);
+  }, []);
+
+  useEffect(() => {
+    const f = () => contaRichieste();
+    window.addEventListener("avvisi-aggiornati", f);
+    return () => window.removeEventListener("avvisi-aggiornati", f);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -308,7 +323,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             style={stileBottoneMenu(menuAperto === "cantieri")}
           >
             I miei cantieri
-            {!eCse && <Pallino n={richiesteDaGestire} />}
+            {!eCse && <Pallino n={richiesteDaGestire} onVai={() => { setMenuAperto(null); router.push("/avvisi"); }} />}
           </button>
           <button
             onClick={() => (menuAperto === "archivio" ? setMenuAperto(null) : apriMenuArchivio())}
@@ -324,7 +339,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               style={stileLinkMenu(!!pathname?.startsWith("/cse") || !!pathname?.startsWith("/collegamenti-cse"))}
             >
               Pannello CSE
-              <Pallino n={richiesteDaGestire} />
+              <Pallino n={richiesteDaGestire} onVai={() => { setMenuAperto(null); router.push("/avvisi"); }} />
             </Link>
           )}
           {!autoritaControllo && !csePuro && (
