@@ -82,6 +82,7 @@ export default function CantieriPage() {
   const [accettate, setAccettate] = useState<RichiestaCse[]>([]);
   const [esitoRichiesta, setEsitoRichiesta] = useState<string | null>(null);
   const [posEsiti, setPosEsiti] = useState<any[]>([]);
+  const [prescrVedere, setPrescrVedere] = useState<any[]>([]);
 
   async function caricaCantieri() {
     const { data, error } = await supabase
@@ -111,6 +112,8 @@ export default function CantieriPage() {
     setInvitiDaGestire(daGestire.length);
     const { data: pe } = await supabase.rpc("pos_esiti_impresa");
     setPosEsiti((pe as any[]) || []);
+    const { data: pv } = await supabase.rpc("prescrizioni_da_vedere_impresa");
+    setPrescrVedere((pv as any[]) || []);
   }
 
   useEffect(() => {
@@ -266,6 +269,34 @@ export default function CantieriPage() {
 
       {esitoRichiesta && (
         <div style={{ margin: "12px 0", padding: 12, borderRadius: 12, background: "#eef4fd", border: "1px solid #d6e6fb", fontSize: 14 }}>{esitoRichiesta}</div>
+      )}
+
+      {prescrVedere.length > 0 && (
+        <div style={{ margin: "16px 0", display: "grid", gap: 10 }}>
+          {prescrVedere.map((p) => (
+            <div
+              key={p.id}
+              style={{ background: "#fff", border: `1px solid ${p.stato === "chiusa" ? "#16a34a" : "#c0392b"}`, borderRadius: 16, padding: 16, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}
+            >
+              <div>
+                <div style={{ fontSize: 13, color: "#6b7280" }}>Prescrizione del CSE/CSP · Cantiere</div>
+                <div style={{ fontSize: 18, fontWeight: 700, color: "#1e3a5f" }}>{p.cantiere_nome}</div>
+                <div style={{ fontSize: 15, fontWeight: 600, color: p.stato === "chiusa" ? "#166534" : "#c0392b", marginTop: 2 }}>
+                  {p.stato === "chiusa" ? "Chiusa dal CSE/CSP: " : "Da risolvere: "}
+                  {p.titolo}
+                </div>
+                {p.nota && <div style={{ fontSize: 14, color: "#374151", marginTop: 4 }}>&ldquo;{p.nota}&rdquo;</div>}
+                {p.scadenza && p.stato !== "chiusa" && <div style={{ fontSize: 13, color: "#6b7280", marginTop: 2 }}>Da risolvere entro il {new Date(p.scadenza).toLocaleDateString("it-IT")}</div>}
+              </div>
+              <Link
+                href={`/cantieri/${p.cantiere_id}/attivita`}
+                style={{ padding: "8px 16px", background: "#1a73e8", color: "#fff", borderRadius: 8, fontSize: 14, textDecoration: "none" }}
+              >
+                Apri
+              </Link>
+            </div>
+          ))}
+        </div>
       )}
 
       {posEsiti.length > 0 && (
