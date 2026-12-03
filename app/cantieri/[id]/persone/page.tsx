@@ -370,12 +370,27 @@ export default function CantiereDettaglioPage() {
                 {c.cse_email}
                 {c.cse_impresa ? ` (${c.cse_impresa})` : ""} —{" "}
                 {c.stato === "approvato"
-                  ? "collegato"
+                  ? c.esito_da_vedere
+                    ? "ha accettato: ora è collegato"
+                    : "collegato"
+                  : c.stato === "rifiutato"
+                  ? "ha rifiutato l'invito"
                   : c.origine === "invito_committente"
                   ? "invito inviato, in attesa che accetti"
                   : "ha chiesto accesso, in attesa della tua risposta"}
               </span>
               <span style={{ whiteSpace: "nowrap" }}>
+                {(c.stato === "rifiutato" || (c.stato === "approvato" && c.esito_da_vedere)) && (
+                  <button
+                    onClick={async () => {
+                      await supabase.rpc("segna_esito_visto", { p_id: c.id });
+                      caricaCollegamentiCse();
+                    }}
+                    style={{ padding: "4px 10px" }}
+                  >
+                    OK, ho capito
+                  </button>
+                )}
                 {c.puo_rispondere && (
                   <>
                     <button onClick={() => rispondiCollegamento(c.id, true)} style={{ padding: "4px 10px", marginRight: 6 }}>
