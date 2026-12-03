@@ -49,6 +49,32 @@ function stileBottoneMenu(attivo: boolean): React.CSSProperties {
   };
 }
 
+function Pallino({ n }: { n: number }) {
+  if (n <= 0) return null;
+  return (
+    <span
+      aria-label={`${n} da gestire`}
+      style={{
+        display: "inline-block",
+        marginLeft: 6,
+        minWidth: 18,
+        height: 18,
+        lineHeight: "18px",
+        padding: "0 5px",
+        borderRadius: 9,
+        background: "#d93025",
+        color: "#fff",
+        fontSize: 11,
+        fontWeight: 700,
+        textAlign: "center",
+        verticalAlign: "middle",
+      }}
+    >
+      {n > 9 ? "9+" : n}
+    </span>
+  );
+}
+
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -58,6 +84,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const [isAdmin, setIsAdmin] = useState(false);
   const [eCse, setECse] = useState(false);
   const [csePuro, setCsePuro] = useState(false);
+  const [richiesteDaGestire, setRichiesteDaGestire] = useState(0);
   const [marchioCse, setMarchioCse] = useState<{ nome: string; logo: string }>({ nome: "", logo: "" });
   const [logoCseKo, setLogoCseKo] = useState(false);
   const [menuAperto, setMenuAperto] = useState<"cantieri" | "archivio" | null>(null);
@@ -135,6 +162,24 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     window.addEventListener("marchio-cse-aggiornato", aggiorna);
     return () => window.removeEventListener("marchio-cse-aggiornato", aggiorna);
   }, []);
+
+  async function contaRichieste() {
+    try {
+      const { data } = await supabase.rpc("elenco_collegamenti_cse", { p_cantiere: null });
+      setRichiesteDaGestire(((data as any[]) || []).filter((x: any) => x.puo_rispondere).length);
+    } catch {
+      // offline: lasciamo il numero com'e'
+    }
+  }
+
+  useEffect(() => {
+    if (!utente) return;
+    contaRichieste();
+    const t = setInterval(() => {
+      if (document.visibilityState === "visible") contaRichieste();
+    }, 60000);
+    return () => clearInterval(t);
+  }, [utente?.email, pathname]);
 
   async function apriMenuCantieri() {
     setMenuAperto("cantieri");
@@ -249,6 +294,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             style={stileBottoneMenu(menuAperto === "cantieri")}
           >
             I miei cantieri
+            {!eCse && <Pallino n={richiesteDaGestire} />}
           </button>
           <button
             onClick={() => (menuAperto === "archivio" ? setMenuAperto(null) : apriMenuArchivio())}
@@ -264,6 +310,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               style={stileLinkMenu(!!pathname?.startsWith("/cse") || !!pathname?.startsWith("/collegamenti-cse"))}
             >
               Pannello CSE
+              <Pallino n={richiesteDaGestire} />
             </Link>
           )}
           {!autoritaControllo && !csePuro && (
