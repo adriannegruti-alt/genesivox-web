@@ -69,12 +69,17 @@ function Badge({ s }: { s: Semaforo }) {
   );
 }
 
-function Tessera({ titolo, valore, nota, colore }: { titolo: string; valore: number; nota?: string; colore?: string }) {
+function Tessera({ titolo, valore, nota, colore, onClick }: { titolo: string; valore: number; nota?: string; colore?: string; onClick?: () => void }) {
   return (
-    <div style={{ ...card, flex: "1 1 200px", minWidth: 180 }}>
+    <div
+      onClick={onClick}
+      role={onClick ? "button" : undefined}
+      style={{ ...card, flex: "1 1 200px", minWidth: 180, cursor: onClick ? "pointer" : "default" }}
+    >
       <div style={{ fontSize: 15, color: "#4b5563" }}>{titolo}</div>
       <div style={{ fontSize: 44, fontWeight: 700, color: colore || BLU, lineHeight: 1.2, marginTop: 6 }}>{valore}</div>
       {nota && <div style={{ fontSize: 14, color: "#6b7280", marginTop: 2 }}>{nota}</div>}
+      {onClick && <div style={{ fontSize: 13, color: "#1a73e8", marginTop: 8 }}>Apri l'elenco →</div>}
     </div>
   );
 }
@@ -171,6 +176,8 @@ export default function PannelloCsePage() {
   const [cantieri, setCantieri] = useState<RigaCantiere[]>([]);
   const [urgenze, setUrgenze] = useState<Urgenza[]>([]);
   const [aperto, setAperto] = useState<string | null>(null);
+  const [vista, setVista] = useState<"pannello" | "clienti" | "rossi" | "gialli" | "collegamenti">("pannello");
+  const [ricerca, setRicerca] = useState("");
   const [caricamento, setCaricamento] = useState(true);
   const [errore, setErrore] = useState<string | null>(null);
 
@@ -353,7 +360,13 @@ export default function PannelloCsePage() {
   }
 
   async function segnaRifiutoVisto(id: string) {
-    await supabase.rpc("segna_esito_visto", { p_id: id });
+    const { error } = await supabase.rpc("segna_esito_visto", { p_id: id });
+    if (error) {
+      setErrore("Non riesco a registrare il tuo OK (" + error.message + "). Riprova tra poco o scrivimi.");
+      window.scrollTo(0, 0);
+      return;
+    }
+    setErrore(null);
     carica();
   }
 
@@ -410,6 +423,169 @@ export default function PannelloCsePage() {
   const totGialli = cantieri.filter((c) => c.semaforo === "giallo").length;
 
   const titoloSezione: React.CSSProperties = { fontSize: 22, margin: "32px 0 12px", color: "#111827" };
+
+  function vai(v: "pannello" | "clienti" | "rossi" | "gialli" | "collegamenti") {
+    setRicerca("");
+    setAperto(null);
+    setVista(v);
+    window.scrollTo(0, 0);
+  }
+
+  function schedaCantiere(c: RigaCantiere) {
+    const col = attivi.find((x) => x.cantiere_id === c.cantiere_id && x.puo_chiudere);
+    return (
+      <div key={c.cantiere_id} style={{ border: "1px solid #e5e7eb", borderRadius: 14, padding: 16, background: "#fff" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8, flexWrap: "wrap" }}>
+          <div>
+            <div style={{ fontSize: 16, fontWeight: 700 }}>{c.cantiere_nome}</div>
+            <div style={{ fontSize: 13, color: "#6b7280" }}>Cliente: {c.cliente_nome}</div>
+            <div style={{ fontSize: 14, color: "#6b7280" }}>
+              {[c.cantiere_indirizzo, [c.comune, c.provincia].filter(Boolean).join(" ")].filter(Boolean).join(" — ")}
+            </div>
+          </div>
+          <Badge s={c.semaforo} />
+        </div>
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", margin: "14px 0" }}>
+          <Piccolo n={c.doc_scaduti} label="documenti scaduti" rosso />
+          <Piccolo n={c.doc_in_scadenza} label="in scadenza (30 gg)" />
+          <Piccolo n={c.attivita_aperte} label="attività aperte" />
+          <Piccolo n={c.attivita_scadute} label="attività scadute" rosso />
+        </div>
+        <div style={{ fontSize: 13, color: "#6b7280", marginBottom: 12 }}>
+          Ultimo verbale: <strong>{formatoData(c.ultimo_verbale)}</strong>
+        </div>
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+          <Link href={`/cantieri/${c.cantiere_id}`} style={linkBtn}>Apri cantiere</Link>
+          <Link href={`/cantieri/${c.cantiere_id}/verbali`} style={linkBtn}>Verbali</Link>
+          <Link href={`/cantieri/${c.cantiere_id}/attivita`} style={linkBtn}>Attività</Link>
+          {col && (
+            <button onClick={() => chiudi(col)} style={{ ...btnRosso, padding: "6px 14px" }}>
+              Chiudi collegamento
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  if (vista !== "pannello") {
+    const q = ricerca.trim().toLowerCase();
+    const trova = (c: RigaCantiere) =>
+      !q || [c.cantiere_nome, c.cliente_nome, c.cantiere_indirizzo, c.comune].filter(Boolean).join(" ").toLowerCase().includes(q);
+    const titoli = {
+      clienti: "Clienti",
+      rossi: "Cantieri da sistemare",
+      gialli: "Cantieri da controllare",
+      collegamenti: "Gestione collegamenti",
+    } as const;
+    const lista = cantieri.filter(trova);
+    const invitatiCollegati = inviti.filter((i) => i.stato === "collegato");
+    return (
+      <div style={{ padding: "32px 24px", fontFamily: "sans-serif", maxWidth: 1000, margin: "0 auto" }}>
+        <button onClick={() => vai("pannello")} style={{ background: "none", border: "none", color: "#1a73e8", fontSize: 15, cursor: "pointer", padding: 0 }}>
+          ← Torna al Pannello CSE
+        </button>
+        <h1 style={{ fontSize: 28, margin: "12px 0 4px", color: "#111827" }}>{titoli[vista]}</h1>
+        {vista === "collegamenti" && (
+          <p style={{ color: "#6b7280", marginTop: 0 }}>Qui chiudi un collegamento con un cantiere o togli un cliente invitato. Il lavoro di tutti i giorni resta nel Pannello.</p>
+        )}
+        {errore && <div style={{ ...card, marginTop: 16, color: "#c0392b", background: "#fdecea", borderColor: "#f5c6c0" }}>{errore}</div>}
+        <input
+          placeholder="Cerca per cantiere, cliente o indirizzo"
+          value={ricerca}
+          onChange={(e) => setRicerca(e.target.value)}
+          style={{ width: "100%", boxSizing: "border-box", padding: "10px 12px", border: "1px solid #d1d5db", borderRadius: 8, fontSize: 15, margin: "12px 0 16px" }}
+        />
+
+        {(vista === "rossi" || vista === "gialli") && (
+          <div style={{ display: "grid", gap: 12 }}>
+            {lista.filter((c) => c.semaforo === (vista === "rossi" ? "rosso" : "giallo")).length === 0 ? (
+              <div style={{ ...card, color: COLORI.verde, fontWeight: 600 }}>Nessun cantiere in questa lista.</div>
+            ) : (
+              lista.filter((c) => c.semaforo === (vista === "rossi" ? "rosso" : "giallo")).map((c) => schedaCantiere(c))
+            )}
+          </div>
+        )}
+
+        {vista === "clienti" && (
+          <div style={{ display: "grid", gap: 14 }}>
+            {clienti
+              .map((cl) => ({ ...cl, cantieri: cl.cantieri.filter(trova) }))
+              .filter((cl) => cl.cantieri.length > 0)
+              .map((cl) => (
+                <div key={cl.id} style={{ ...card, padding: 0, overflow: "hidden" }}>
+                  <button
+                    onClick={() => setAperto(aperto === cl.id ? null : cl.id)}
+                    style={{ width: "100%", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: 20, background: "none", border: "none", cursor: "pointer", textAlign: "left" }}
+                  >
+                    <span>
+                      <span style={{ fontSize: 18, fontWeight: 700, color: BLU }}>{cl.nome}</span>
+                      <span style={{ display: "block", fontSize: 14, color: "#6b7280", marginTop: 2 }}>
+                        {cl.cantieri.length} {cl.cantieri.length === 1 ? "cantiere" : "cantieri"}
+                      </span>
+                    </span>
+                    <span style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                      <Badge s={cl.semaforo} />
+                      <span style={{ color: "#9ca3af", fontSize: 14 }}>{aperto === cl.id || q ? "▲" : "▼"}</span>
+                    </span>
+                  </button>
+                  {(aperto === cl.id || q) && <div style={{ padding: "0 20px 20px", display: "grid", gap: 12 }}>{cl.cantieri.map((c) => schedaCantiere(c))}</div>}
+                </div>
+              ))}
+          </div>
+        )}
+
+        {vista === "collegamenti" && (
+          <>
+            <h2 style={{ fontSize: 20, margin: "8px 0 10px", color: "#111827" }}>Cantieri collegati ({lista.length})</h2>
+            <div style={{ display: "grid", gap: 8 }}>
+              {lista.map((c) => {
+                const col = attivi.find((x) => x.cantiere_id === c.cantiere_id && x.puo_chiudere);
+                return (
+                  <div key={c.cantiere_id} style={{ ...card, padding: "12px 16px", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                    <div>
+                      <div style={{ fontWeight: 700, color: BLU }}>{c.cantiere_nome}</div>
+                      <div style={{ fontSize: 13, color: "#6b7280" }}>Cliente: {c.cliente_nome}</div>
+                    </div>
+                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                      <Link href={`/cantieri/${c.cantiere_id}`} style={linkBtn}>Apri</Link>
+                      {col && (
+                        <button onClick={() => chiudi(col)} style={{ ...btnRosso, padding: "6px 14px" }}>
+                          Chiudi collegamento
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <h2 style={{ fontSize: 20, margin: "28px 0 10px", color: "#111827" }}>Clienti invitati e collegati ({invitatiCollegati.length})</h2>
+            <div style={{ display: "grid", gap: 8 }}>
+              {invitatiCollegati
+                .filter((i) => !q || `${i.nome || ""} ${i.email}`.toLowerCase().includes(q))
+                .map((i) => (
+                  <div key={i.id} style={{ ...card, padding: "12px 16px", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                    <div>
+                      <div style={{ fontWeight: 600 }}>{i.nome || i.email}</div>
+                      <div style={{ fontSize: 13, color: "#6b7280" }}>
+                        {i.nome ? `${i.email} · ` : ""}
+                        {i.cantieri_collegati} {i.cantieri_collegati === 1 ? "cantiere collegato" : "cantieri collegati"}
+                      </div>
+                    </div>
+                    <button onClick={() => eliminaInvito(i.id)} style={{ ...btnVuoto, padding: "6px 14px" }}>
+                      Togli dall'elenco
+                    </button>
+                  </div>
+                ))}
+              {invitatiCollegati.length === 0 && <div style={{ ...card, color: "#6b7280" }}>Nessun cliente invitato risulta collegato.</div>}
+            </div>
+          </>
+        )}
+      </div>
+    );
+  }
+
 
   return (
     <div style={{ padding: "32px 24px", fontFamily: "sans-serif", maxWidth: 1000, margin: "0 auto" }}>
@@ -571,8 +747,15 @@ export default function PannelloCsePage() {
               {inviti.length} {inviti.length === 1 ? "invito" : "inviti"} · {inviti.filter((i) => i.stato !== "invitato").length} registrati ·{" "}
               {inviti.filter((i) => i.stato === "con_cantieri" || i.stato === "collegato").length} già al lavoro · {inviti.filter((i) => i.stato === "collegato").length} collegati a te
             </div>
+            {inviti.some((i) => i.stato === "collegato") && (
+              <div style={{ marginBottom: 10 }}>
+                <button onClick={() => vai("collegamenti")} style={{ ...btnVuoto, fontSize: 13, padding: "6px 12px" }}>
+                  {inviti.filter((i) => i.stato === "collegato").length} già collegati: gestisci i collegamenti →
+                </button>
+              </div>
+            )}
             <div style={{ display: "grid", gap: 8 }}>
-              {inviti.map((i) => (
+              {inviti.filter((i) => i.stato !== "collegato").map((i) => (
                 <div
                   key={i.id}
                   style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap", background: "#fff", border: "1px solid #e5e7eb", borderRadius: 12, padding: "10px 14px" }}
@@ -701,19 +884,21 @@ export default function PannelloCsePage() {
       {cantieri.length > 0 && (
         <>
           <div style={{ display: "flex", gap: 16, flexWrap: "wrap", marginTop: 24 }}>
-            <Tessera titolo="Cantieri collegati" valore={cantieri.length} />
-            <Tessera titolo="Clienti" valore={clienti.length} />
+            <Tessera titolo="Cantieri collegati" valore={cantieri.length} nota="Gestisci i collegamenti" onClick={() => vai("collegamenti")} />
+            <Tessera titolo="Clienti" valore={clienti.length} nota="Cantieri divisi per cliente" onClick={() => vai("clienti")} />
             <Tessera
               titolo="Da sistemare"
               valore={totRossi}
               nota={totRossi === 0 ? "Nessun cantiere in rosso" : "documenti o attività scaduti"}
               colore={totRossi > 0 ? COLORI.rosso : COLORI.verde}
+              onClick={() => vai("rossi")}
             />
             <Tessera
               titolo="Da controllare"
               valore={totGialli}
               nota={totGialli === 0 ? "Tutto sotto controllo" : "scadenze vicine o attività aperte"}
               colore={totGialli > 0 ? COLORI.giallo : COLORI.verde}
+              onClick={() => vai("gialli")}
             />
           </div>
 
@@ -758,86 +943,6 @@ export default function PannelloCsePage() {
               {urgenze.length >= 60 && <p style={{ fontSize: 12, color: "#888" }}>Mostrate le 60 scadenze più vicine.</p>}
             </div>
           )}
-
-          <h2 style={titoloSezione}>Clienti</h2>
-          <div style={{ display: "grid", gap: 14 }}>
-            {clienti.map((cl) => (
-              <div key={cl.id} style={{ ...card, padding: 0, overflow: "hidden" }}>
-                <button
-                  onClick={() => setAperto(aperto === cl.id ? null : cl.id)}
-                  style={{
-                    width: "100%",
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    gap: 12,
-                    padding: 20,
-                    background: "none",
-                    border: "none",
-                    cursor: "pointer",
-                    textAlign: "left",
-                  }}
-                >
-                  <span>
-                    <span style={{ fontSize: 18, fontWeight: 700, color: BLU }}>{cl.nome}</span>
-                    <span style={{ display: "block", fontSize: 14, color: "#6b7280", marginTop: 2 }}>
-                      {cl.cantieri.length} {cl.cantieri.length === 1 ? "cantiere" : "cantieri"}
-                    </span>
-                  </span>
-                  <span style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                    <Badge s={cl.semaforo} />
-                    <span style={{ color: "#9ca3af", fontSize: 14 }}>{aperto === cl.id ? "▲" : "▼"}</span>
-                  </span>
-                </button>
-
-                {aperto === cl.id && (
-                  <div style={{ padding: "0 20px 20px", display: "grid", gap: 12 }}>
-                    {cl.cantieri.map((c) => (
-                      <div key={c.cantiere_id} style={{ border: "1px solid #e5e7eb", borderRadius: 14, padding: 16 }}>
-                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8, flexWrap: "wrap" }}>
-                          <div>
-                            <div style={{ fontSize: 16, fontWeight: 700 }}>{c.cantiere_nome}</div>
-                            <div style={{ fontSize: 14, color: "#6b7280" }}>
-                              {[c.cantiere_indirizzo, [c.comune, c.provincia].filter(Boolean).join(" ")].filter(Boolean).join(" — ")}
-                            </div>
-                          </div>
-                          <Badge s={c.semaforo} />
-                        </div>
-                        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", margin: "14px 0" }}>
-                          <Piccolo n={c.doc_scaduti} label="documenti scaduti" rosso />
-                          <Piccolo n={c.doc_in_scadenza} label="in scadenza (30 gg)" />
-                          <Piccolo n={c.attivita_aperte} label="attività aperte" />
-                          <Piccolo n={c.attivita_scadute} label="attività scadute" rosso />
-                        </div>
-                        <div style={{ fontSize: 13, color: "#6b7280", marginBottom: 12 }}>
-                          Ultimo verbale: <strong>{formatoData(c.ultimo_verbale)}</strong>
-                        </div>
-                        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-                          <Link href={`/cantieri/${c.cantiere_id}`} style={linkBtn}>
-                            Apri cantiere
-                          </Link>
-                          <Link href={`/cantieri/${c.cantiere_id}/verbali`} style={linkBtn}>
-                            Verbali
-                          </Link>
-                          <Link href={`/cantieri/${c.cantiere_id}/attivita`} style={linkBtn}>
-                            Attività
-                          </Link>
-                          {attivi.find((x) => x.cantiere_id === c.cantiere_id && x.puo_chiudere) && (
-                            <button
-                              onClick={() => chiudi(attivi.find((x) => x.cantiere_id === c.cantiere_id)!)}
-                              style={{ ...btnRosso, padding: "6px 14px" }}
-                            >
-                              Chiudi collegamento
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
 
           <p style={{ fontSize: 13, color: "#6b7280", marginTop: 24 }}>
             Rosso = documenti o attività scaduti · Giallo = scadenze entro 30 giorni o attività aperte · Verde = niente da segnalare.
