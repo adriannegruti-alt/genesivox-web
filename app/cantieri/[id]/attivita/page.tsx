@@ -21,6 +21,11 @@ type Riga = {
   creato_il: string;
   chiusa_il: string | null;
   nota_chiusura: string | null;
+  prescrizione?: boolean;
+  risolta_il?: string | null;
+  risolta_nota?: string | null;
+  verifica_nota?: string | null;
+  da_vedere_assegnato?: boolean;
   _attesa?: boolean;
   _errore?: string;
 };
@@ -73,6 +78,14 @@ export default function AttivitaPage() {
   const [assegnataA, setAssegnataA] = useState("");
   const [scadenza, setScadenza] = useState("");
   const [salvataggio, setSalvataggio] = useState(false);
+  const [eCse, setECse] = useState(false);
+  const [formPrescrizione, setFormPrescrizione] = useState(false);
+  const [persCse, setPersCse] = useState<{ id: string; email: string; impresa: string }[]>([]);
+  const [pTitolo, setPTitolo] = useState("");
+  const [pDescr, setPDescr] = useState("");
+  const [pGrav, setPGrav] = useState("media");
+  const [pAssegna, setPAssegna] = useState("");
+  const [pScad, setPScad] = useState("");
   const [inCoda, setInCoda] = useState<Operazione[]>([]);
   const [datiVecchi, setDatiVecchi] = useState<number | null>(null);
   const conteggioPrecedente = useRef(0);
@@ -121,6 +134,18 @@ export default function AttivitaPage() {
       lista.push({ id: cant.creato_da, email: cr?.email ?? "(creatore del cantiere)" });
     }
 
+    const { data: cseFlag } = await supabase.rpc("sono_cse_del_cantiere", { p_cantiere: cantiereId });
+    setECse(cseFlag === true);
+    if (cseFlag === true) {
+      const { data: pc } = await supabase.rpc("persone_assegnabili_cse", { p_cantiere: cantiereId });
+      setPersCse((pc as any[]) || []);
+      ((pc as any[]) || []).forEach((p: any) => {
+        if (!visti.has(p.id)) {
+          visti.add(p.id);
+          lista.push({ id: p.id, email: p.email });
+        }
+      });
+    }
     setPuoCreare(puo === true);
     setRighe((elenco || []) as Riga[]);
     setPersone(lista);
@@ -261,6 +286,76 @@ export default function AttivitaPage() {
     await dopoSalvataggio(nuovo === "chiusa" ? "Chiusa. Chi l'ha assegnata riceve l'avviso." : "Aggiornata.");
   }
 
+  async function creaPrescrizione(e: React.FormEvent) {
+    e.preventDefault();
+    setErrore(null);
+    setMessaggio(null);
+    if (inOffline()) {
+      setErrore("Per scrivere una prescrizione serve la connessione.");
+      return;
+    }
+    setSalvataggio(true);
+    const { error } = await supabase.rpc("crea_prescrizione", {
+      p_cantiere: cantiereId,
+      p_titolo: pTitolo,
+      p_descrizione: pDescr,
+      p_gravita: pGrav,
+      p_assegnata_a: pAssegna || null,
+      p_scadenza: pScad || null,
+    });
+    setSalvataggio(false);
+    if (error) {
+      setErrore(error.message);
+      return;
+    }
+    setPTitolo("");
+    setPDescr("");
+    setPAssegna("");
+    setPScad("");
+    setFormPrescrizione(false);
+    setMessaggio("Prescrizione inviata. La persona a cui è rivolta riceve l'avviso.");
+    carica();
+  }
+
+  async function segnalaRisolta(r: Riga) {
+    setErrore(null);
+    setMessaggio(null);
+    if (inOffline()) {
+      setErrore("Serve la connessione per segnalare la prescrizione come risolta.");
+      return;
+    }
+    const nota = window.prompt("Cosa hai fatto per risolvere la prescrizione? (facoltativo)", "");
+    if (nota === null) return;
+    const { error } = await supabase.rpc("segnala_prescrizione_risolta", { p_id: r.id, p_nota: nota });
+    if (error) return setErrore(error.message);
+    setMessaggio("Segnalata come risolta. Il CSE/CSP la verificherà.");
+    carica();
+  }
+
+  async function verificaPrescrizione(r: Riga, esito: "chiusa" | "rimandata") {
+    setErrore(null);
+    setMessaggio(null);
+    if (inOffline()) {
+      setErrore("Serve la connessione per verificare la prescrizione.");
+      return;
+    }
+    const nota = window.prompt(
+      esito === "chiusa" ? "Vuoi aggiungere una nota di chiusura? (facoltativa)" : "Scrivi cosa non è ancora a posto (obbligatorio)",
+      ""
+    );
+    if (nota === null) return;
+    const { error } = await supabase.rpc("verifica_prescrizione", { p_id: r.id, p_esito: esito, p_nota: nota });
+    if (error) return setErrore(error.message);
+    setMessaggio(esito === "chiusa" ? "Prescrizione chiusa." : "Prescrizione rimandata all'impresa.");
+    carica();
+  }
+
+  async function prescrizioneVista(r: Riga) {
+    const { error } = await supabase.rpc("segna_prescrizione_vista", { p_id: r.id });
+    if (error) return setErrore(error.message);
+    carica();
+  }
+
   async function elimina(r: Riga) {
     // Voce creata offline e non ancora inviata: basta toglierla dalla coda
     if (r._attesa && inCoda.some((o) => o.id === r.id && o.tipo === "attivita_nuova")) {
@@ -362,6 +457,67 @@ export default function AttivitaPage() {
         >
           + Nuova
         </button>
+      )}
+
+      {eCse && !formPrescrizione && (
+        <button
+          onClick={() => setFormPrescrizione(true)}
+          style={{ padding: "9px 16px", background: "#c0392b", color: "#fff", border: "none", borderRadius: 8, cursor: "pointer", marginBottom: 14, marginLeft: puoCreare && !mostraForm ? 8 : 0 }}
+        >
+          + Nuova prescrizione
+        </button>
+      )}
+
+      {formPrescrizione && (
+        <form onSubmit={creaPrescrizione} style={{ border: "2px solid #c0392b", borderRadius: 10, padding: 16, marginBottom: 16 }}>
+          <div style={{ fontWeight: 700, color: "#c0392b", marginBottom: 10 }}>Prescrizione del CSE/CSP</div>
+          <label style={{ fontSize: 14 }}>
+            Titolo *
+            <br />
+            <input value={pTitolo} onChange={(e) => setPTitolo(e.target.value)} maxLength={160} placeholder="Es. Installare il parapetto sul lato nord" style={{ width: "100%", padding: 8, boxSizing: "border-box" }} />
+          </label>
+          <label style={{ fontSize: 14, display: "block", marginTop: 10 }}>
+            Cosa deve fare l&apos;impresa
+            <br />
+            <textarea value={pDescr} onChange={(e) => setPDescr(e.target.value)} rows={3} maxLength={2000} style={{ width: "100%", padding: 8, boxSizing: "border-box" }} />
+          </label>
+          <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 10 }}>
+            <label style={{ fontSize: 14 }}>
+              Rivolta a *
+              <br />
+              <select value={pAssegna} onChange={(e) => setPAssegna(e.target.value)} required style={{ padding: 6, maxWidth: 280 }}>
+                <option value="">— scegli —</option>
+                {persCse.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.impresa || p.email}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label style={{ fontSize: 14 }}>
+              Gravità
+              <br />
+              <select value={pGrav} onChange={(e) => setPGrav(e.target.value)} style={{ padding: 6 }}>
+                <option value="bassa">Bassa</option>
+                <option value="media">Media</option>
+                <option value="alta">Alta</option>
+              </select>
+            </label>
+            <label style={{ fontSize: 14 }}>
+              Da risolvere entro
+              <br />
+              <input type="date" value={pScad} onChange={(e) => setPScad(e.target.value)} style={{ padding: 6 }} />
+            </label>
+          </div>
+          <div style={{ marginTop: 14 }}>
+            <button type="submit" disabled={salvataggio} style={{ padding: "8px 16px", background: "#c0392b", color: "#fff", border: "none", borderRadius: 8, cursor: "pointer", marginRight: 8 }}>
+              {salvataggio ? "Invio..." : "Invia la prescrizione"}
+            </button>
+            <button type="button" onClick={() => setFormPrescrizione(false)} style={stilePulsante}>
+              Annulla
+            </button>
+          </div>
+        </form>
       )}
 
       {mostraForm && (
@@ -491,6 +647,16 @@ export default function AttivitaPage() {
                     Gravità {r.gravita}
                   </span>
                 )}
+                {r.prescrizione && (
+                  <span style={{ fontSize: 12, fontWeight: 700, padding: "2px 8px", borderRadius: 12, background: "#c0392b", color: "#fff" }}>
+                    Prescrizione CSE
+                  </span>
+                )}
+                {r.prescrizione && r.risolta_il && r.stato !== "chiusa" && (
+                  <span style={{ fontSize: 12, fontWeight: 600, padding: "2px 8px", borderRadius: 12, background: "#fff4d6", color: "#8a5a00" }}>
+                    Risolta: da verificare
+                  </span>
+                )}
                 <span style={{ fontSize: 12, color: "#666" }}>{ETICHETTA_STATO[r.stato]}</span>
                 {inRitardo && <span style={{ fontSize: 12, fontWeight: 600, color: "#c0392b" }}>In ritardo</span>}
               </div>
@@ -527,18 +693,54 @@ export default function AttivitaPage() {
                   )}
                 </div>
               )}
+              {r.prescrizione && r.risolta_nota && r.risolta_il && r.stato !== "chiusa" && (
+                <div style={{ fontSize: 13, color: "#444", marginTop: 6, background: "#fff9e6", padding: 8, borderRadius: 6 }}>
+                  Risposta dell&apos;impresa: {r.risolta_nota}
+                </div>
+              )}
+              {r.prescrizione && r.verifica_nota && r.stato !== "chiusa" && !r.risolta_il && (
+                <div style={{ fontSize: 13, color: "#c0392b", marginTop: 6, background: "#fdecea", padding: 8, borderRadius: 6 }}>
+                  Rimandata dal CSE/CSP: {r.verifica_nota}
+                </div>
+              )}
               <div style={{ marginTop: 10, display: "flex", gap: 6, flexWrap: "wrap" }}>
+                {r.prescrizione && (
+                  <>
+                    {eMia && r.stato !== "chiusa" && !r.risolta_il && (
+                      <button style={{ ...stilePulsante, borderColor: "#16a34a", color: "#16a34a" }} onClick={() => segnalaRisolta(r)}>
+                        Segnala come risolta
+                      </button>
+                    )}
+                    {eMia && r.da_vedere_assegnato && (
+                      <button style={stilePulsante} onClick={() => prescrizioneVista(r)}>
+                        OK, ho letto
+                      </button>
+                    )}
+                    {eCse && r.stato !== "chiusa" && (
+                      <>
+                        <button style={{ ...stilePulsante, borderColor: "#16a34a", color: "#16a34a" }} onClick={() => verificaPrescrizione(r, "chiusa")}>
+                          {r.risolta_il ? "Conferma la chiusura" : "Chiudi"}
+                        </button>
+                        {r.risolta_il && (
+                          <button style={{ ...stilePulsante, borderColor: "#c0392b", color: "#c0392b" }} onClick={() => verificaPrescrizione(r, "rimandata")}>
+                            Rimanda
+                          </button>
+                        )}
+                      </>
+                    )}
+                  </>
+                )}
                 {r.stato === "aperta" && (
                   <button style={stilePulsante} onClick={() => cambiaStato(r, "in_corso")}>
                     Inizia
                   </button>
                 )}
-                {r.stato !== "chiusa" && (
+                {r.stato !== "chiusa" && !r.prescrizione && (
                   <button style={{ ...stilePulsante, borderColor: "#16a34a", color: "#16a34a" }} onClick={() => cambiaStato(r, "chiusa")}>
                     Chiudi
                   </button>
                 )}
-                {r.stato === "chiusa" && (
+                {r.stato === "chiusa" && !r.prescrizione && (
                   <button style={stilePulsante} onClick={() => cambiaStato(r, "aperta")}>
                     Riapri
                   </button>
