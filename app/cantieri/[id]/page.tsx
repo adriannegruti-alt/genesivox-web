@@ -13,6 +13,7 @@ const FORMATI = [
 ];
 const MARGINE_MM = 10;
 
+type RichiestaAccesso = { id: string; cse_email: string; cse_impresa: string | null; origine: string; puo_rispondere: boolean };
 type CseCantiere = { cse_id: string; nome: string; telefono: string | null; email: string | null; logo_url: string | null };
 
 export default function PanoramicaCantierePage() {
@@ -23,6 +24,9 @@ export default function PanoramicaCantierePage() {
   const [azienda, setAzienda] = useState<string>("");
   const [dimensione, setDimensione] = useState<number>(10);
   const [cseLista, setCseLista] = useState<CseCantiere[]>([]);
+  const [richieste, setRichieste] = useState<RichiestaAccesso[]>([]);
+  const [tick, setTick] = useState(0);
+  const [esito, setEsito] = useState<string | null>(null);
   const [logoKo, setLogoKo] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
@@ -47,9 +51,24 @@ export default function PanoramicaCantierePage() {
       // CSE/CSP collegato (con approvazione di entrambi) e il suo marchio
       const { data: cse } = await supabase.rpc("cse_del_cantiere", { p_cantiere: cantiereId });
       setCseLista((cse as CseCantiere[]) || []);
+      const { data: coll } = await supabase.rpc("elenco_collegamenti_cse", { p_cantiere: cantiereId });
+      setRichieste(((coll as any[]) || []).filter((x: any) => x.puo_rispondere && x.origine === "richiesta_cse"));
     }
     if (cantiereId) carica();
-  }, [cantiereId]);
+  }, [cantiereId, tick]);
+
+  async function rispondi(r: RichiestaAccesso, accetta: boolean) {
+    const chi = r.cse_impresa || r.cse_email;
+    if (!confirm(accetta ? `Approvare l'accesso di ${chi} a questo cantiere come CSE/CSP?` : "Rifiutare questa richiesta?")) return;
+    setEsito(null);
+    const { error } = await supabase.rpc("rispondi_collegamento_cse", { p_id: r.id, p_accetta: accetta });
+    if (error) {
+      setEsito(error.message);
+      return;
+    }
+    setEsito(accetta ? "Fatto: il CSE/CSP ora segue questo cantiere." : "Richiesta rifiutata.");
+    setTick((t) => t + 1);
+  }
 
   if (!cantiere) return <p style={{ padding: 24 }}>Caricamento...</p>;
 
@@ -106,6 +125,31 @@ export default function PanoramicaCantierePage() {
           </p>
         )}
       </div>
+
+      {esito && (
+        <div style={{ margin: "12px 0", padding: 12, borderRadius: 12, background: "#eef4fd", border: "1px solid #d6e6fb", fontSize: 14 }}>{esito}</div>
+      )}
+
+      {richieste.map((r) => (
+        <div
+          key={r.id}
+          style={{ margin: "16px 0", padding: 16, border: "1px solid #d68a00", borderRadius: 16, background: "#fff", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}
+        >
+          <div>
+            <div style={{ fontSize: 12, color: "#6b7280", letterSpacing: 0.5 }}>RICHIESTA DI ACCESSO CSE / CSP</div>
+            <div style={{ fontSize: 16, fontWeight: 700, color: "#1e3a5f" }}>{r.cse_impresa || r.cse_email}</div>
+            <div style={{ fontSize: 14, color: "#4b5563" }}>chiede di seguire questo cantiere.</div>
+          </div>
+          <div style={{ display: "flex", gap: 8 }}>
+            <button onClick={() => rispondi(r, true)} style={{ padding: "8px 16px", background: "#1a73e8", color: "#fff", border: "none", borderRadius: 8, cursor: "pointer", fontSize: 14 }}>
+              Approva
+            </button>
+            <button onClick={() => rispondi(r, false)} style={{ padding: "8px 16px", background: "#fff", color: "#374151", border: "1px solid #d1d5db", borderRadius: 8, cursor: "pointer", fontSize: 14 }}>
+              Rifiuta
+            </button>
+          </div>
+        </div>
+      ))}
 
       {cseLista.map((c) => (
         <div
