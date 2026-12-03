@@ -53,6 +53,8 @@ type RichiestaCse = {
   cse_impresa: string | null;
   origine: "invito_committente" | "richiesta_cse";
   puo_rispondere: boolean;
+  stato?: string;
+  esito_da_vedere?: boolean;
 };
 
 export default function CantieriPage() {
@@ -76,6 +78,8 @@ export default function CantieriPage() {
   const [eCoordinatore, setECoordinatore] = useState(false);
   const [invitiDaGestire, setInvitiDaGestire] = useState(0);
   const [richieste, setRichieste] = useState<RichiestaCse[]>([]);
+  const [rifiutate, setRifiutate] = useState<RichiestaCse[]>([]);
+  const [accettate, setAccettate] = useState<RichiestaCse[]>([]);
   const [esitoRichiesta, setEsitoRichiesta] = useState<string | null>(null);
 
   async function caricaCantieri() {
@@ -101,6 +105,8 @@ export default function CantieriPage() {
     const { data: collegamenti } = await supabase.rpc("elenco_collegamenti_cse", { p_cantiere: null });
     const daGestire = ((collegamenti as any[]) || []).filter((x: any) => x.puo_rispondere) as RichiestaCse[];
     setRichieste(daGestire);
+    setRifiutate(((collegamenti as any[]) || []).filter((x: any) => x.stato === "rifiutato") as RichiestaCse[]);
+    setAccettate(((collegamenti as any[]) || []).filter((x: any) => x.stato === "approvato" && x.esito_da_vedere) as RichiestaCse[]);
     setInvitiDaGestire(daGestire.length);
   }
 
@@ -217,6 +223,11 @@ export default function CantieriPage() {
 
   if (caricamento) return <p style={{ padding: 24 }}>Caricamento...</p>;
 
+  async function segnaRifiutoVisto(id: string) {
+    await supabase.rpc("segna_esito_visto", { p_id: id });
+    caricaCollegamentiCse();
+  }
+
   async function rispondiRichiesta(r: RichiestaCse, accetta: boolean) {
     const chi = r.cse_impresa || r.cse_email;
     const domanda = accetta
@@ -252,6 +263,68 @@ export default function CantieriPage() {
 
       {esitoRichiesta && (
         <div style={{ margin: "12px 0", padding: 12, borderRadius: 12, background: "#eef4fd", border: "1px solid #d6e6fb", fontSize: 14 }}>{esitoRichiesta}</div>
+      )}
+
+      {accettate.length > 0 && (
+        <div style={{ margin: "16px 0", display: "grid", gap: 10 }}>
+          {accettate.map((r) => (
+            <div
+              key={r.id}
+              style={{ background: "#fff", border: "1px solid #16a34a", borderRadius: 16, padding: 16, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}
+            >
+              <div>
+                <div style={{ fontSize: 13, color: "#6b7280" }}>Cantiere</div>
+                <div style={{ fontSize: 18, fontWeight: 700, color: "#1e3a5f" }}>{r.cantiere_nome}</div>
+                <div style={{ fontSize: 14, color: "#166534", fontWeight: 600, marginTop: 2 }}>
+                  {r.origine === "invito_committente"
+                    ? `${r.cse_impresa || r.cse_email} ha accettato il tuo invito come CSE/CSP.`
+                    : "La tua richiesta di accesso è stata approvata."}
+                </div>
+              </div>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <Link
+                  href={`/cantieri/${r.cantiere_id}`}
+                  style={{ padding: "8px 16px", background: "#1a73e8", color: "#fff", borderRadius: 8, fontSize: 14, textDecoration: "none" }}
+                >
+                  Apri cantiere
+                </Link>
+                <button
+                  onClick={() => segnaRifiutoVisto(r.id)}
+                  style={{ padding: "8px 16px", background: "#fff", color: "#374151", border: "1px solid #d1d5db", borderRadius: 8, cursor: "pointer", fontSize: 14 }}
+                >
+                  OK, ho capito
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {rifiutate.length > 0 && (
+        <div style={{ margin: "16px 0", display: "grid", gap: 10 }}>
+          {rifiutate.map((r) => (
+            <div
+              key={r.id}
+              style={{ background: "#fff", border: "1px solid #c0392b", borderRadius: 16, padding: 16, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}
+            >
+              <div>
+                <div style={{ fontSize: 13, color: "#6b7280" }}>Cantiere</div>
+                <div style={{ fontSize: 18, fontWeight: 700, color: "#1e3a5f" }}>{r.cantiere_nome}</div>
+                <div style={{ fontSize: 14, color: "#c0392b", fontWeight: 600, marginTop: 2 }}>
+                  {r.origine === "invito_committente"
+                    ? `${r.cse_impresa || r.cse_email} ha rifiutato il tuo invito come CSE/CSP.`
+                    : "La tua richiesta di accesso non è stata approvata."}
+                </div>
+              </div>
+              <button
+                onClick={() => segnaRifiutoVisto(r.id)}
+                style={{ padding: "8px 16px", background: "#fff", color: "#374151", border: "1px solid #d1d5db", borderRadius: 8, cursor: "pointer", fontSize: 14 }}
+              >
+                OK, ho capito
+              </button>
+            </div>
+          ))}
+        </div>
       )}
 
       {richieste.length > 0 && (
