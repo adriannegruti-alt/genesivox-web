@@ -180,6 +180,7 @@ export default function PannelloCsePage() {
   const [vista, setVista] = useState<"pannello" | "clienti" | "rossi" | "gialli" | "collegamenti">("pannello");
   const [ricerca, setRicerca] = useState("");
   const [posDaEsaminare, setPosDaEsaminare] = useState<any[]>([]);
+  const [prescrDaVerificare, setPrescrDaVerificare] = useState<any[]>([]);
   const [caricamento, setCaricamento] = useState(true);
   const [errore, setErrore] = useState<string | null>(null);
 
@@ -213,6 +214,8 @@ export default function PannelloCsePage() {
     if (!ru.error) setUrgenze((ru.data as Urgenza[]) || []);
     const rp = await supabase.rpc("pos_da_esaminare_cse");
     if (!rp.error) setPosDaEsaminare((rp.data as any[]) || []);
+    const rpr = await supabase.rpc("prescrizioni_da_verificare_cse");
+    if (!rpr.error) setPrescrDaVerificare((rpr.data as any[]) || []);
     setCaricamento(false);
   }
 
@@ -893,6 +896,28 @@ export default function PannelloCsePage() {
                 </div>
                 <Link href={`/cantieri/${p.cantiere_id}/pos?doc=${p.documento_id}`} style={{ ...btnPieno, textDecoration: "none" }}>
                   Esamina il POS
+                </Link>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+
+      {prescrDaVerificare.length > 0 && (
+        <>
+          <h2 style={{ fontSize: 22, margin: "32px 0 12px", color: "#111827" }}>Prescrizioni da verificare ({prescrDaVerificare.length})</h2>
+          <div style={{ display: "grid", gap: 12 }}>
+            {prescrDaVerificare.map((p) => (
+              <div key={p.id} style={{ ...card, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap", borderLeft: `6px solid ${COLORI.giallo}` }}>
+                <div>
+                  <div style={{ fontSize: 17, fontWeight: 700, color: BLU }}>{p.titolo}</div>
+                  <div style={{ fontSize: 14, color: "#6b7280" }}>
+                    {p.impresa_nome} · Cantiere: {p.cantiere_nome}
+                  </div>
+                  {p.risolta_nota && <div style={{ fontSize: 14, color: "#4b5563", marginTop: 4 }}>L&apos;impresa scrive: &ldquo;{p.risolta_nota}&rdquo;</div>}
+                </div>
+                <Link href={`/cantieri/${p.cantiere_id}/attivita`} style={{ ...btnPieno, textDecoration: "none" }}>
+                  Verifica
                 </Link>
               </div>
             ))}
