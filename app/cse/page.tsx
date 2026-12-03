@@ -135,6 +135,7 @@ type InvitoCliente = {
   creato_il: string;
   stato: "invitato" | "registrato" | "con_cantieri";
   cse_email: string | null;
+  ultimo_invio: string | null;
 };
 
 const STATO_INVITO: Record<InvitoCliente["stato"], { testo: string; colore: string; sfondo: string }> = {
@@ -147,7 +148,8 @@ export default function PannelloCsePage() {
   const [inviti, setInviti] = useState<InvitoCliente[]>([]);
   const [invEmail, setInvEmail] = useState("");
   const [invNome, setInvNome] = useState("");
-  const [ultimoInvito, setUltimoInvito] = useState<{ email: string; nome: string } | null>(null);
+  const [ultimoInvito, setUltimoInvito] = useState<{ id: string; email: string; nome: string } | null>(null);
+  const [esitoEmail, setEsitoEmail] = useState<Record<string, { ok: boolean; testo: string } | "invio">>({});
   const [copiato, setCopiato] = useState(false);
   const [nomeProf, setNomeProf] = useState("");
   const [logoOk, setLogoOk] = useState(true);
@@ -262,16 +264,34 @@ export default function PannelloCsePage() {
     e.preventDefault();
     setErrore(null);
     setMessaggio(null);
-    const { error } = await supabase.rpc("invita_cliente_cse", { p_email: invEmail, p_nome: invNome });
+    const { data: nuovoId, error } = await supabase.rpc("invita_cliente_cse", { p_email: invEmail, p_nome: invNome });
     if (error) {
       setErrore(error.message);
       return;
     }
-    setUltimoInvito({ email: invEmail.trim(), nome: invNome.trim() });
+    setUltimoInvito({ id: String(nuovoId), email: invEmail.trim(), nome: invNome.trim() });
     setInvEmail("");
     setInvNome("");
     setCopiato(false);
     carica();
+  }
+
+  async function inviaEmailInvito(id: string, email: string) {
+    if (!confirm(`Mandare ora l'email di invito a ${email}? Partirà da notifiche@genesivox.com con il nome del tuo studio.`)) return;
+    setEsitoEmail((p) => ({ ...p, [id]: "invio" }));
+    const { data: sess } = await supabase.auth.getSession();
+    try {
+      const r = await fetch("/api/invia-invito", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${sess.session?.access_token ?? ""}` },
+        body: JSON.stringify({ id }),
+      });
+      const j = await r.json().catch(() => ({}));
+      setEsitoEmail((p) => ({ ...p, [id]: r.ok && j.ok ? { ok: true, testo: "Email inviata" } : { ok: false, testo: j.errore || "Invio non riuscito" } }));
+      if (r.ok) carica();
+    } catch {
+      setEsitoEmail((p) => ({ ...p, [id]: { ok: false, testo: "Nessuna connessione. Riprova." } }));
+    }
   }
 
   async function eliminaInvito(id: string) {
@@ -479,10 +499,23 @@ export default function PannelloCsePage() {
               >
                 Invia con email
               </a>
+              <button
+                type="button"
+                onClick={() => inviaEmailInvito(ultimoInvito.id, ultimoInvito.email)}
+                style={btnVuoto}
+                disabled={esitoEmail[ultimoInvito.id] === "invio"}
+              >
+                {esitoEmail[ultimoInvito.id] === "invio" ? "Invio..." : "Invia email da GENESIVOX"}
+              </button>
               <button type="button" onClick={() => copiaTesto(testoInvito(ultimoInvito.nome))} style={btnVuoto}>
                 {copiato ? "Copiato" : "Copia testo"}
               </button>
             </div>
+            {esitoEmail[ultimoInvito.id] && esitoEmail[ultimoInvito.id] !== "invio" && (
+              <div style={{ marginTop: 8, fontSize: 13, fontWeight: 600, color: (esitoEmail[ultimoInvito.id] as any).ok ? "#16a34a" : "#c0392b" }}>
+                {(esitoEmail[ultimoInvito.id] as any).testo}
+              </div>
+            )}
           </div>
         )}
 
@@ -510,6 +543,18 @@ export default function PannelloCsePage() {
                     <span style={{ fontSize: 13, fontWeight: 600, color: STATO_INVITO[i.stato].colore, background: STATO_INVITO[i.stato].sfondo, padding: "4px 10px", borderRadius: 999 }}>
                       {STATO_INVITO[i.stato].testo}
                     </span>
+                    {i.stato === "invitato" && (
+                      <button
+                        onClick={() => inviaEmailInvito(i.id, i.email)}
+                        style={{ ...btnVuoto, padding: "4px 10px", fontSize: 13 }}
+                        disabled={esitoEmail[i.id] === "invio"}
+                      >
+                        {esitoEmail[i.id] === "invio" ? "Invio..." : i.ultimo_invio ? "Reinvia email" : "Invia email"}
+                      </button>
+                    )}
+                    {esitoEmail[i.id] && esitoEmail[i.id] !== "invio" && (
+                      <span style={{ fontSize: 12, color: (esitoEmail[i.id] as any).ok ? "#16a34a" : "#c0392b" }}>{(esitoEmail[i.id] as any).testo}</span>
+                    )}
                     <button onClick={() => eliminaInvito(i.id)} style={{ ...btnVuoto, padding: "4px 10px", fontSize: 13 }} aria-label="Togli invito">
                       Togli
                     </button>
