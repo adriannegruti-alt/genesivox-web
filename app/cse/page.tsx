@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
 
 type Semaforo = "rosso" | "giallo" | "verde";
@@ -145,6 +146,7 @@ const STATO_INVITO: Record<InvitoCliente["stato"], { testo: string; colore: stri
 };
 
 export default function PannelloCsePage() {
+  const router = useRouter();
   const [inviti, setInviti] = useState<InvitoCliente[]>([]);
   const [invEmail, setInvEmail] = useState("");
   const [invNome, setInvNome] = useState("");
@@ -173,7 +175,12 @@ export default function PannelloCsePage() {
     const { data: userData } = await supabase.auth.getUser();
     setUid(userData?.user?.id ?? null);
     if (userData?.user?.id) {
-      const { data: prof } = await supabase.from("profili").select("impresa, email").eq("id", userData.user.id).maybeSingle();
+      const { data: prof } = await supabase.from("profili").select("impresa, email, ruolo").eq("id", userData.user.id).maybeSingle();
+      // Questa pagina e' solo per CSE/CSP (e admin): tutti gli altri tornano alla loro pagina
+      if (prof?.ruolo !== "coordinatore" && prof?.ruolo !== "admin") {
+        router.replace("/dashboard");
+        return;
+      }
       const imp = (prof?.impresa || "").trim();
       const mail = (prof?.email || userData.user.email || "").trim();
       setNomeProf(imp || mail.split("@")[0]);
