@@ -45,6 +45,16 @@ function SelettoreCaratteristiche({ valore, onChange }: { valore: string[]; onCh
   );
 }
 
+type RichiestaCse = {
+  id: string;
+  cantiere_id: string;
+  cantiere_nome: string;
+  cse_email: string;
+  cse_impresa: string | null;
+  origine: "invito_committente" | "richiesta_cse";
+  puo_rispondere: boolean;
+};
+
 export default function CantieriPage() {
   const [cantieri, setCantieri] = useState<Cantiere[]>([]);
   const [nome, setNome] = useState("");
@@ -65,6 +75,8 @@ export default function CantieriPage() {
   const [soloCoordinatore, setSoloCoordinatore] = useState(false);
   const [eCoordinatore, setECoordinatore] = useState(false);
   const [invitiDaGestire, setInvitiDaGestire] = useState(0);
+  const [richieste, setRichieste] = useState<RichiestaCse[]>([]);
+  const [esitoRichiesta, setEsitoRichiesta] = useState<string | null>(null);
 
   async function caricaCantieri() {
     const { data, error } = await supabase
@@ -87,7 +99,9 @@ export default function CantieriPage() {
     setECoordinatore(profilo?.ruolo === "coordinatore");
 
     const { data: collegamenti } = await supabase.rpc("elenco_collegamenti_cse", { p_cantiere: null });
-    setInvitiDaGestire(((collegamenti as any[]) || []).filter((x: any) => x.puo_rispondere).length);
+    const daGestire = ((collegamenti as any[]) || []).filter((x: any) => x.puo_rispondere) as RichiestaCse[];
+    setRichieste(daGestire);
+    setInvitiDaGestire(daGestire.length);
   }
 
   useEffect(() => {
@@ -203,24 +217,89 @@ export default function CantieriPage() {
 
   if (caricamento) return <p style={{ padding: 24 }}>Caricamento...</p>;
 
+  async function rispondiRichiesta(r: RichiestaCse, accetta: boolean) {
+    const chi = r.cse_impresa || r.cse_email;
+    const domanda = accetta
+      ? r.origine === "richiesta_cse"
+        ? `Approvare l'accesso di ${chi} al cantiere "${r.cantiere_nome}" come CSE/CSP?`
+        : `Accettare l'invito a seguire il cantiere "${r.cantiere_nome}"?`
+      : `Rifiutare questa richiesta per il cantiere "${r.cantiere_nome}"?`;
+    if (!confirm(domanda)) return;
+    setEsitoRichiesta(null);
+    const { error } = await supabase.rpc("rispondi_collegamento_cse", { p_id: r.id, p_accetta: accetta });
+    if (error) {
+      setEsitoRichiesta(error.message);
+      return;
+    }
+    setEsitoRichiesta(accetta ? "Fatto: collegamento approvato." : "Richiesta rifiutata.");
+    caricaCollegamentiCse();
+  }
+
   return (
     <div style={{ padding: 24, fontFamily: "sans-serif", maxWidth: 700 }}>
       <h1>I miei cantieri</h1>
 
-      {(eCoordinatore || invitiDaGestire > 0) && (
+      {eCoordinatore && (
         <Link
           href="/cse"
-          style={{ display: "block", textDecoration: "none", color: "inherit", margin: "16px 0", background: "#fff", border: invitiDaGestire > 0 ? "1px solid #d68a00" : "1px solid #e5e7eb", borderRadius: 16, padding: 20, boxShadow: "0 1px 2px rgba(16,24,40,0.04)" }}
+          style={{ display: "block", textDecoration: "none", color: "inherit", margin: "16px 0", background: "#fff", border: "1px solid #e5e7eb", borderRadius: 16, padding: 20, boxShadow: "0 1px 2px rgba(16,24,40,0.04)" }}
         >
           <div style={{ fontSize: 15, color: "#4b5563" }}>Pannello CSE / CSP</div>
           <div style={{ fontSize: 22, fontWeight: 700, color: "#1e3a5f", margin: "6px 0" }}>Clienti, scadenze, inviti e richieste</div>
-          {invitiDaGestire > 0 && (
-            <div style={{ fontSize: 14, color: "#d68a00", fontWeight: 600 }}>
-              {invitiDaGestire} {invitiDaGestire === 1 ? "richiesta" : "richieste"} da gestire
-            </div>
-          )}
           <div style={{ fontSize: 14, color: "#1a73e8", marginTop: 6 }}>Apri →</div>
         </Link>
+      )}
+
+      {esitoRichiesta && (
+        <div style={{ margin: "12px 0", padding: 12, borderRadius: 12, background: "#eef4fd", border: "1px solid #d6e6fb", fontSize: 14 }}>{esitoRichiesta}</div>
+      )}
+
+      {richieste.length > 0 && (
+        <div style={{ margin: "16px 0" }}>
+          <div style={{ fontSize: 18, fontWeight: 700, color: "#1e3a5f", marginBottom: 8 }}>
+            Richieste da gestire ({richieste.length})
+          </div>
+          <div style={{ display: "grid", gap: 10 }}>
+            {richieste.map((r) => (
+              <div
+                key={r.id}
+                style={{ background: "#fff", border: "1px solid #d68a00", borderRadius: 16, padding: 16, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}
+              >
+                <div>
+                  <div style={{ fontSize: 13, color: "#6b7280" }}>Cantiere</div>
+                  <div style={{ fontSize: 18, fontWeight: 700, color: "#1e3a5f" }}>{r.cantiere_nome}</div>
+                  <div style={{ fontSize: 14, color: "#4b5563", marginTop: 2 }}>
+                    {r.origine === "richiesta_cse"
+                      ? `${r.cse_impresa || r.cse_email} chiede di seguire questo cantiere come CSE/CSP.`
+                      : "Sei stato invitato a seguire questo cantiere come CSE/CSP."}
+                  </div>
+                </div>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  {r.origine === "richiesta_cse" && (
+                    <Link
+                      href={`/cantieri/${r.cantiere_id}`}
+                      style={{ padding: "8px 16px", border: "1px solid #1a73e8", color: "#1a73e8", borderRadius: 8, textDecoration: "none", fontSize: 14, background: "#fff" }}
+                    >
+                      Apri cantiere
+                    </Link>
+                  )}
+                  <button
+                    onClick={() => rispondiRichiesta(r, true)}
+                    style={{ padding: "8px 16px", background: "#1a73e8", color: "#fff", border: "none", borderRadius: 8, cursor: "pointer", fontSize: 14 }}
+                  >
+                    {r.origine === "richiesta_cse" ? "Approva" : "Accetta"}
+                  </button>
+                  <button
+                    onClick={() => rispondiRichiesta(r, false)}
+                    style={{ padding: "8px 16px", background: "#fff", color: "#374151", border: "1px solid #d1d5db", borderRadius: 8, cursor: "pointer", fontSize: 14 }}
+                  >
+                    Rifiuta
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
       )}
 
       {!soloCoordinatore && (
