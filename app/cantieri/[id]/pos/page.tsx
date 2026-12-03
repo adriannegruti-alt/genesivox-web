@@ -72,8 +72,11 @@ export default function PosCantierePage() {
   const [storicoAperto, setStoricoAperto] = useState<string | null>(null);
   const [storico, setStorico] = useState<Evento[]>([]);
   const [inCorso, setInCorso] = useState(false);
+  const [uid, setUid] = useState<string | null>(null);
 
   async function carica() {
+    const { data: u } = await supabase.auth.getUser();
+    setUid(u?.user?.id ?? null);
     const { data: c } = await supabase.from("cantieri").select("id, nome").eq("id", cantiereId).maybeSingle();
     setCantiere(c);
     const { data, error } = await supabase.rpc("elenco_pos_cantiere", { p_cantiere: cantiereId });
@@ -172,7 +175,7 @@ export default function PosCantierePage() {
       <div style={{ display: "grid", gap: 14 }}>
         {righe.map((r) => {
           const st = STATI[r.stato] || STATI.da_esaminare;
-          const sua = !r.puo_esaminare && r.documento_id !== null; // impresa che guarda il proprio POS
+          const sua = r.documento_id !== null && uid !== null && r.impresa_id === uid; // solo il POS della mia impresa
           return (
             <div key={r.impresa_id} style={{ ...card, borderLeft: `6px solid ${st.colore}` }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10, flexWrap: "wrap" }}>
