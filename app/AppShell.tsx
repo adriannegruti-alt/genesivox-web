@@ -250,7 +250,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   async function esci() {
     await supabase.auth.signOut();
-    router.push("/login");
+    // Ricarica completa: cancella tutto cio' che era rimasto in memoria dell'utente precedente
+    window.location.href = "/login";
   }
 
   if (paginaPubblica) return <>{children}</>;
