@@ -16,6 +16,18 @@ export default function CantiereLayout({ children }: { children: React.ReactNode
   const [soloLavoratore, setSoloLavoratore] = useState(false);
   const [puoVedereDisegni, setPuoVedereDisegni] = useState(false);
   const [eCseCollegato, setECseCollegato] = useState(false);
+  const [sospese, setSospese] = useState<any[]>([]);
+
+  useEffect(() => {
+    async function caricaSospese() {
+      if (!cantiereId) return;
+      const { data } = await supabase.rpc("elenco_sospensioni", { p_cantiere: cantiereId });
+      setSospese(((data as any[]) || []).filter((x: any) => x.attiva));
+    }
+    caricaSospese();
+    window.addEventListener("avvisi-aggiornati", caricaSospese);
+    return () => window.removeEventListener("avvisi-aggiornati", caricaSospese);
+  }, [cantiereId, pathname]);
 
   useEffect(() => {
     async function carica() {
@@ -109,6 +121,7 @@ export default function CantiereLayout({ children }: { children: React.ReactNode
     ...(soloLavoratore ? [] : [{ href: `/cantieri/${cantiereId}/attivita`, label: "✅ Attività e non conformità" }]),
     ...(soloLavoratore ? [] : [{ href: `/cantieri/${cantiereId}/diario`, label: "📓 Diario di cantiere" }]),
     ...(soloLavoratore ? [] : [{ href: `/cantieri/${cantiereId}/pos`, label: "🧯 POS delle imprese" }]),
+    ...(soloLavoratore ? [] : [{ href: `/cantieri/${cantiereId}/sospensioni`, label: "⛔ Sospensione lavori" }]),
     ...(puoVedereDisegni
       ? [{ href: `/cantieri/${cantiereId}/disegni-esecuzione`, label: "📐 Disegni di esecuzione" }]
       : []),
@@ -128,6 +141,7 @@ export default function CantiereLayout({ children }: { children: React.ReactNode
     { href: `/cantieri/${cantiereId}/pos`, label: "🧯 POS delle imprese" },
     { href: `/cantieri/${cantiereId}/verbali`, label: "📝 Verbali CSE/CSP" },
     { href: `/cantieri/${cantiereId}/attivita`, label: "✅ Attività e non conformità" },
+    { href: `/cantieri/${cantiereId}/sospensioni`, label: "⛔ Sospensione lavori" },
     ...(puoVedereDirezioneLavori
       ? [{ href: `/cantieri/${cantiereId}/direzione-lavori`, label: "🏛️ Direzione Lavori" }]
       : []),
@@ -175,7 +189,19 @@ export default function CantiereLayout({ children }: { children: React.ReactNode
         })}
       </div>
 
-      <div style={{ flex: 1, minWidth: 0 }}>{children}</div>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        {sospese.length > 0 && (
+          <Link
+            href={`/cantieri/${cantiereId}/sospensioni`}
+            style={{ display: "block", background: "#c0392b", color: "#fff", padding: "12px 20px", textDecoration: "none", fontWeight: 700 }}
+          >
+            ⛔ LAVORI SOSPESI dal CSE/CSP —{" "}
+            {sospese.map((x: any) => (x.impresa_nome ? x.impresa_nome : "tutto il cantiere")).join(", ")}
+            <span style={{ fontWeight: 400 }}> · clicca per i dettagli</span>
+          </Link>
+        )}
+        {children}
+      </div>
     </div>
   );
 }
