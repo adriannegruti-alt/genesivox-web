@@ -15,6 +15,7 @@ export default function CantiereLayout({ children }: { children: React.ReactNode
   const [soloDirezioneLavori, setSoloDirezioneLavori] = useState(false);
   const [soloLavoratore, setSoloLavoratore] = useState(false);
   const [puoVedereDisegni, setPuoVedereDisegni] = useState(false);
+  const [eCseCollegato, setECseCollegato] = useState(false);
 
   useEffect(() => {
     async function carica() {
@@ -81,6 +82,16 @@ export default function CantiereLayout({ children }: { children: React.ReactNode
       // Disegni di esecuzione: pieni poteri (gestiscono) + CSE/CSP e RSPP (solo consultazione).
       const vedeDisegni = haPieniPoteri || ruoliMiei.some((r) => ["cse_csp", "rspp"].includes(r));
       setPuoVedereDisegni(vedeDisegni);
+
+      // CSE/CSP collegato al cantiere con il collegamento approvato (non e' un "membro"):
+      // gli mostriamo il menu da coordinatore, a meno che abbia anche pieni poteri.
+      const { data: cseFlag } = await supabase.rpc("sono_cse_del_cantiere", { p_cantiere: cantiereId });
+      const cse = cseFlag === true && !haPieniPoteri;
+      setECseCollegato(cse);
+      if (cse) {
+        setSoloDirezioneLavori(false);
+        setSoloLavoratore(false);
+      }
     }
     calcolaMenu();
   }, [cantiereId]);
@@ -97,6 +108,7 @@ export default function CantiereLayout({ children }: { children: React.ReactNode
     ...(soloLavoratore ? [] : [{ href: `/cantieri/${cantiereId}/verbali`, label: "📝 Verbali CSE/CSP" }]),
     ...(soloLavoratore ? [] : [{ href: `/cantieri/${cantiereId}/attivita`, label: "✅ Attività e non conformità" }]),
     ...(soloLavoratore ? [] : [{ href: `/cantieri/${cantiereId}/diario`, label: "📓 Diario di cantiere" }]),
+    ...(soloLavoratore ? [] : [{ href: `/cantieri/${cantiereId}/pos`, label: "🧯 POS delle imprese" }]),
     ...(puoVedereDisegni
       ? [{ href: `/cantieri/${cantiereId}/disegni-esecuzione`, label: "📐 Disegni di esecuzione" }]
       : []),
@@ -110,7 +122,18 @@ export default function CantiereLayout({ children }: { children: React.ReactNode
     { href: `/cantieri/${cantiereId}/direzione-lavori`, label: "🏛️ Direzione Lavori" },
   ];
 
-  const voci = soloDirezioneLavori ? vociSoloDL : vociBase;
+  // Menu del CSE/CSP collegato: solo cio' che gli serve per coordinare
+  const vociCse = [
+    { href: `/cantieri/${cantiereId}`, label: "🏗️ Panoramica", esatto: true },
+    { href: `/cantieri/${cantiereId}/pos`, label: "🧯 POS delle imprese" },
+    { href: `/cantieri/${cantiereId}/verbali`, label: "📝 Verbali CSE/CSP" },
+    { href: `/cantieri/${cantiereId}/attivita`, label: "✅ Attività e non conformità" },
+    ...(puoVedereDirezioneLavori
+      ? [{ href: `/cantieri/${cantiereId}/direzione-lavori`, label: "🏛️ Direzione Lavori" }]
+      : []),
+  ];
+
+  const voci = eCseCollegato ? vociCse : soloDirezioneLavori ? vociSoloDL : vociBase;
 
   return (
     <div className="cantiere-body" style={{ display: "flex", minHeight: "100vh", fontFamily: "sans-serif" }}>
