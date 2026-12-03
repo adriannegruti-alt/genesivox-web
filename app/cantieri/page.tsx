@@ -81,6 +81,7 @@ export default function CantieriPage() {
   const [rifiutate, setRifiutate] = useState<RichiestaCse[]>([]);
   const [accettate, setAccettate] = useState<RichiestaCse[]>([]);
   const [esitoRichiesta, setEsitoRichiesta] = useState<string | null>(null);
+  const [posEsiti, setPosEsiti] = useState<any[]>([]);
 
   async function caricaCantieri() {
     const { data, error } = await supabase
@@ -108,6 +109,8 @@ export default function CantieriPage() {
     setRifiutate(((collegamenti as any[]) || []).filter((x: any) => x.stato === "rifiutato") as RichiestaCse[]);
     setAccettate(((collegamenti as any[]) || []).filter((x: any) => x.stato === "approvato" && x.esito_da_vedere) as RichiestaCse[]);
     setInvitiDaGestire(daGestire.length);
+    const { data: pe } = await supabase.rpc("pos_esiti_impresa");
+    setPosEsiti((pe as any[]) || []);
   }
 
   useEffect(() => {
@@ -263,6 +266,39 @@ export default function CantieriPage() {
 
       {esitoRichiesta && (
         <div style={{ margin: "12px 0", padding: 12, borderRadius: 12, background: "#eef4fd", border: "1px solid #d6e6fb", fontSize: 14 }}>{esitoRichiesta}</div>
+      )}
+
+      {posEsiti.length > 0 && (
+        <div style={{ margin: "16px 0", display: "grid", gap: 10 }}>
+          {posEsiti.map((p) => {
+            const ok = p.stato === "approvato" || p.stato === "approvato_osservazioni";
+            const colore = ok ? "#16a34a" : p.stato === "da_correggere" ? "#c0392b" : "#d68a00";
+            return (
+              <div
+                key={p.documento_id}
+                style={{ background: "#fff", border: `1px solid ${colore}`, borderRadius: 16, padding: 16, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}
+              >
+                <div>
+                  <div style={{ fontSize: 13, color: "#6b7280" }}>POS · Cantiere</div>
+                  <div style={{ fontSize: 18, fontWeight: 700, color: "#1e3a5f" }}>{p.cantiere_nome}</div>
+                  <div style={{ fontSize: 14, color: colore, fontWeight: 600, marginTop: 2 }}>
+                    {p.stato === "approvato" && "Il CSE/CSP ha approvato il tuo POS."}
+                    {p.stato === "approvato_osservazioni" && "Il CSE/CSP ha approvato il tuo POS con osservazioni."}
+                    {p.stato === "da_correggere" && "Il CSE/CSP ha rimandato il tuo POS da correggere."}
+                    {p.stato === "da_esaminare" && "Il CSE/CSP ha scritto una nota sul tuo POS."}
+                  </div>
+                  {p.nota && <div style={{ fontSize: 14, color: "#374151", marginTop: 4 }}>&ldquo;{p.nota}&rdquo;</div>}
+                </div>
+                <Link
+                  href={`/cantieri/${p.cantiere_id}/pos`}
+                  style={{ padding: "8px 16px", background: "#1a73e8", color: "#fff", borderRadius: 8, fontSize: 14, textDecoration: "none" }}
+                >
+                  Apri il POS
+                </Link>
+              </div>
+            );
+          })}
+        </div>
       )}
 
       {accettate.length > 0 && (
