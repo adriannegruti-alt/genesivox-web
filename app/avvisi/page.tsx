@@ -32,7 +32,7 @@ export default function AvvisiPage() {
   const [caricamento, setCaricamento] = useState(true);
   const [errore, setErrore] = useState<string | null>(null);
 
-  async function esegui(fn: () => Promise<{ error: any } | any>) {
+  async function esegui(fn: () => PromiseLike<any>) {
     setErrore(null);
     const r: any = await fn();
     if (r?.error) {
