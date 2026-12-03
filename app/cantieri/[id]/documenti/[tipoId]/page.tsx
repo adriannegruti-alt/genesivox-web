@@ -168,6 +168,14 @@ export default function DettaglioTipoDocumentoPage() {
         <Link href={`/cantieri/${cantiereId}/documenti`}>← Torna ai documenti</Link>
       </p>
       <h1>{tipo.nome}</h1>
+      {tipo.nome.trim().toLowerCase() === "pos" && (
+        <p style={{ background: "#eef4fd", border: "1px solid #d6e6fb", borderRadius: 10, padding: 12, fontSize: 14 }}>
+          Il POS viene esaminato dal CSE/CSP.{" "}
+          <Link href={`/cantieri/${cantiereId}/pos`} style={{ color: "#1a73e8", fontWeight: 600 }}>
+            Vedi lo stato, le note e l&apos;esito →
+          </Link>
+        </p>
+      )}
 
       <div style={{ marginBottom: 12 }}>
         <label style={{ display: "block", fontSize: 13, color: "#555", marginBottom: 4 }}>
