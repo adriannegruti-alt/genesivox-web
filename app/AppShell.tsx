@@ -172,7 +172,11 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   async function contaRichieste() {
     try {
       const { data } = await supabase.rpc("elenco_collegamenti_cse", { p_cantiere: null });
-      setRichiesteDaGestire(((data as any[]) || []).filter((x: any) => x.puo_rispondere || x.esito_da_vedere).length);
+      let n = ((data as any[]) || []).filter((x: any) => x.puo_rispondere || x.esito_da_vedere).length;
+      const { data: av } = await supabase.rpc("pos_avvisi");
+      const r0 = ((av as any[]) || [])[0];
+      if (r0) n += Number(r0.da_esaminare || 0) + Number(r0.esiti || 0);
+      setRichiesteDaGestire(n);
     } catch {
       // offline: lasciamo il numero com'e'
     }
