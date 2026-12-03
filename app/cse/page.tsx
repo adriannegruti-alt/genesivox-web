@@ -890,7 +890,7 @@ export default function PannelloCsePage() {
                     {p.rinvio ? "Ha risposto alla tua nota o caricato una nuova versione" : "Nuovo POS caricato"} · {formatoData(String(p.caricato_il).slice(0, 10))}
                   </div>
                 </div>
-                <Link href={`/cantieri/${p.cantiere_id}/pos`} style={{ ...btnPieno, textDecoration: "none" }}>
+                <Link href={`/cantieri/${p.cantiere_id}/pos?doc=${p.documento_id}`} style={{ ...btnPieno, textDecoration: "none" }}>
                   Esamina il POS
                 </Link>
               </div>
@@ -960,7 +960,7 @@ export default function PannelloCsePage() {
                       ({formatoData(u.scadenza)})
                     </div>
                   </div>
-                  <Link href={u.tipo === "attivita" ? `/cantieri/${u.cantiere_id}/attivita` : String(u.titolo).trim().toLowerCase() === "pos" ? `/cantieri/${u.cantiere_id}/pos` : `/cantieri/${u.cantiere_id}`} style={linkBtn}>
+                  <Link href={u.tipo === "attivita" ? `/cantieri/${u.cantiere_id}/attivita` : String(u.titolo).trim().toLowerCase() === "pos" ? `/cantieri/${u.cantiere_id}/pos?impresa=${encodeURIComponent(u.dettaglio || "")}` : `/cantieri/${u.cantiere_id}`} style={linkBtn}>
                     Apri
                   </Link>
                 </div>
