@@ -53,6 +53,60 @@ function etichettaPersona(p: { email: string; nome?: string | null }): string {
   return n && n.toLowerCase() !== p.email.toLowerCase() ? `${n} — ${p.email}` : p.email;
 }
 
+// Selettore con ricerca: scrivi parte del nome, clicca l'impresa, vedi il riquadro verde con la scelta
+function SelettorePersona({
+  persone, valore, onChange, cerca, setCerca, vuoto,
+}: {
+  persone: Persona[];
+  valore: string;
+  onChange: (id: string) => void;
+  cerca: string;
+  setCerca: (t: string) => void;
+  vuoto: string;
+}) {
+  const scelta = persone.find((p) => p.id === valore);
+  if (scelta) {
+    return (
+      <div style={{ display: "flex", alignItems: "center", gap: 8, border: "2px solid #16a34a", background: "#e6f6ec", borderRadius: 8, padding: "6px 10px", width: 320, boxSizing: "border-box" }}>
+        <span style={{ flex: 1, fontSize: 14, color: "#166534", fontWeight: 600 }}>✓ {etichettaPersona(scelta)}</span>
+        <button type="button" onClick={() => { onChange(""); setCerca(""); }} style={{ padding: "3px 8px", fontSize: 12, border: "1px solid #ccc", borderRadius: 6, background: "#fff", cursor: "pointer" }}>
+          Cambia
+        </button>
+      </div>
+    );
+  }
+  const q = cerca.trim().toLowerCase();
+  const trovate = persone.filter((p) => !q || etichettaPersona(p).toLowerCase().includes(q));
+  return (
+    <div style={{ width: 320 }}>
+      <input
+        placeholder="Cerca impresa o email"
+        value={cerca}
+        onChange={(e) => setCerca(e.target.value)}
+        style={{ padding: 8, width: "100%", boxSizing: "border-box", border: "1px solid #ccc", borderRadius: 6 }}
+      />
+      <div style={{ maxHeight: 180, overflowY: "auto", border: "1px solid #e4e7ec", borderRadius: 6, marginTop: 4 }}>
+        {vuoto && (
+          <button type="button" onClick={() => onChange("")} style={{ display: "block", width: "100%", textAlign: "left", padding: "8px 10px", background: "#fff", border: "none", borderBottom: "1px solid #f0f0f0", cursor: "pointer", fontSize: 14, color: "#888" }}>
+            {vuoto}
+          </button>
+        )}
+        {trovate.map((p) => (
+          <button
+            type="button"
+            key={p.id}
+            onClick={() => { onChange(p.id); setCerca(""); }}
+            style={{ display: "block", width: "100%", textAlign: "left", padding: "8px 10px", background: "#fff", border: "none", borderBottom: "1px solid #f0f0f0", cursor: "pointer", fontSize: 14 }}
+          >
+            {etichettaPersona(p)}
+          </button>
+        ))}
+        {trovate.length === 0 && <div style={{ padding: 10, fontSize: 13, color: "#888" }}>Nessuna impresa trovata.</div>}
+      </div>
+    </div>
+  );
+}
+
 const ETICHETTA_STATO: Record<string, string> = { aperta: "Aperta", in_corso: "In corso", chiusa: "Chiusa" };
 
 const stilePulsante: React.CSSProperties = {
@@ -312,6 +366,10 @@ export default function AttivitaPage() {
       setErrore("Per scrivere una prescrizione serve la connessione.");
       return;
     }
+    if (!pAssegna) {
+      setErrore("Scegli a quale impresa è rivolta la prescrizione.");
+      return;
+    }
     setSalvataggio(true);
     const { error } = await supabase.rpc("crea_prescrizione", {
       p_cantiere: cantiereId,
@@ -503,23 +561,7 @@ export default function AttivitaPage() {
             <label style={{ fontSize: 14 }}>
               Rivolta a *
               <br />
-              <input
-                placeholder="Cerca impresa o email"
-                value={cercaP}
-                onChange={(e) => setCercaP(e.target.value)}
-                style={{ padding: 6, width: 280, boxSizing: "border-box", marginBottom: 4 }}
-              />
-              <br />
-              <select value={pAssegna} onChange={(e) => setPAssegna(e.target.value)} required size={persCse.length > 6 ? 6 : undefined} style={{ padding: 6, width: 280 }}>
-                <option value="">— scegli —</option>
-                {persCse
-                  .filter((p) => !cercaP.trim() || etichettaPersona(p).toLowerCase().includes(cercaP.trim().toLowerCase()) || p.id === pAssegna)
-                  .map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {etichettaPersona(p)}
-                    </option>
-                  ))}
-              </select>
+              <SelettorePersona persone={persCse} valore={pAssegna} onChange={setPAssegna} cerca={cercaP} setCerca={setCercaP} vuoto="" />
             </label>
             <label style={{ fontSize: 14 }}>
               Gravità
@@ -596,23 +638,7 @@ export default function AttivitaPage() {
             <label style={{ fontSize: 14 }}>
               Assegna a
               <br />
-              <input
-                placeholder="Cerca impresa o email"
-                value={cercaA}
-                onChange={(e) => setCercaA(e.target.value)}
-                style={{ padding: 6, width: 280, boxSizing: "border-box", marginBottom: 4 }}
-              />
-              <br />
-              <select value={assegnataA} onChange={(e) => setAssegnataA(e.target.value)} size={persone.length > 6 ? 6 : undefined} style={{ padding: 6, width: 280 }}>
-                <option value="">— nessuno —</option>
-                {persone
-                  .filter((p) => !cercaA.trim() || etichettaPersona(p).toLowerCase().includes(cercaA.trim().toLowerCase()) || p.id === assegnataA)
-                  .map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {etichettaPersona(p)}
-                    </option>
-                  ))}
-              </select>
+              <SelettorePersona persone={persone} valore={assegnataA} onChange={setAssegnataA} cerca={cercaA} setCerca={setCercaA} vuoto="— nessuno —" />
             </label>
             <label style={{ fontSize: 14 }}>
               Scadenza
