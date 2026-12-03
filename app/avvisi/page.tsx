@@ -46,12 +46,13 @@ export default function AvvisiPage() {
   async function carica() {
     const { data: u } = await supabase.auth.getUser();
     const uid = u?.user?.id;
-    const [col, posCse, posImp, prCse, prImp] = await Promise.all([
+    const [col, posCse, posImp, prCse, prImp, sosp] = await Promise.all([
       supabase.rpc("elenco_collegamenti_cse", { p_cantiere: null }),
       supabase.rpc("pos_da_esaminare_cse"),
       supabase.rpc("pos_esiti_impresa"),
       supabase.rpc("prescrizioni_da_verificare_cse"),
       supabase.rpc("prescrizioni_da_vedere_impresa"),
+      supabase.rpc("elenco_sospensioni", { p_cantiere: null }),
     ]);
     const lista: Voce[] = [];
 
@@ -165,6 +166,26 @@ export default function AvvisiPage() {
         href: `/cantieri/${p.cantiere_id}/attivita`,
         labelHref: chiusa ? "Apri" : "Risolvi",
         azioni: [{ testo: "OK, ho letto", stile: "vuoto", fn: () => esegui(() => supabase.rpc("segna_prescrizione_vista", { p_id: p.id })) }],
+      });
+    });
+
+    ((sosp.data as any[]) || []).forEach((x) => {
+      if (!x.da_vedere) return;
+      const ripresa = !x.attiva;
+      const dove = x.impresa_nome ? `Impresa: ${x.impresa_nome}` : "Tutto il cantiere";
+      lista.push({
+        key: "sosp-" + x.id + (ripresa ? "-r" : ""),
+        gruppo: ripresa ? "Ripresa dei lavori" : "LAVORI SOSPESI",
+        colore: ripresa ? "#16a34a" : "#c0392b",
+        titolo: x.cantiere_nome,
+        dettaglio: `${dove}${x.lavorazione ? ` · Lavorazione: ${x.lavorazione}` : ""}`,
+        messaggio: ripresa ? "Il CSE/CSP ha autorizzato la ripresa dei lavori." : "Il CSE/CSP ha sospeso i lavori.",
+        messaggioColore: ripresa ? "#166534" : "#c0392b",
+        nota: ripresa ? x.ripresa_motivo : x.motivo,
+        urgente: !ripresa,
+        href: `/cantieri/${x.cantiere_id}/sospensioni`,
+        labelHref: "Apri",
+        azioni: [{ testo: "Presa visione", stile: ripresa ? "vuoto" : "rosso", fn: () => esegui(() => supabase.rpc("presa_visione_sospensione", { p_id: x.id })) }],
       });
     });
 
