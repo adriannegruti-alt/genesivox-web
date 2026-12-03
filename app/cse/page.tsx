@@ -294,6 +294,13 @@ export default function PannelloCsePage() {
     }
   }
 
+  function vaiAChiediAccesso() {
+    document.getElementById("chiedi-accesso")?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
+  const MESSAGGIO_GIA_REGISTRATO =
+    "Ha già un account GENESIVOX, quindi non serve invitarlo. Per seguire il suo cantiere chiedigli il codice del cantiere e fai richiesta di accesso, oppure fatti invitare da lui dalla scheda Persone. Il cantiere comparirà nel tuo pannello dopo l'approvazione di entrambi.";
+
   async function eliminaInvito(id: string) {
     if (!confirm("Togliere questo invito dall'elenco?")) return;
     await supabase.rpc("elimina_invito_cliente_cse", { p_id: id });
@@ -480,7 +487,17 @@ export default function PannelloCsePage() {
           </button>
         </form>
 
-        {ultimoInvito && (
+        {ultimoInvito && inviti.find((x) => x.id === ultimoInvito.id && x.stato !== "invitato") && (
+          <div style={{ marginTop: 14, padding: 14, background: "#fff", border: "1px solid #f3d38a", borderRadius: 12 }}>
+            <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 6 }}>{ultimoInvito.nome || ultimoInvito.email} ha già un account</div>
+            <div style={{ fontSize: 14, color: "#4b5563", marginBottom: 10 }}>{MESSAGGIO_GIA_REGISTRATO}</div>
+            <button type="button" onClick={vaiAChiediAccesso} style={btnPieno}>
+              Chiedi accesso a un cantiere
+            </button>
+          </div>
+        )}
+
+        {ultimoInvito && !inviti.find((x) => x.id === ultimoInvito.id && x.stato !== "invitato") && (
           <div style={{ marginTop: 14, padding: 14, background: "#fff", border: "1px solid #e5e7eb", borderRadius: 12 }}>
             <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 6 }}>Invito salvato. Ora mandalo a {ultimoInvito.nome || ultimoInvito.email}:</div>
             <div style={{ fontSize: 13, color: "#4b5563", marginBottom: 10 }}>{testoInvito(ultimoInvito.nome)}</div>
@@ -538,6 +555,15 @@ export default function PannelloCsePage() {
                       {formatoData(i.creato_il.slice(0, 10))}
                       {i.cse_email ? ` · invitato da ${i.cse_email}` : ""}
                     </div>
+                    {i.stato !== "invitato" && (
+                      <div style={{ fontSize: 12, color: "#8a5a00", marginTop: 4 }}>
+                        Ha già un account: per seguire il suo cantiere chiedi il codice e{" "}
+                        <a href="#chiedi-accesso" onClick={(e) => { e.preventDefault(); vaiAChiediAccesso(); }} style={{ color: "#1a73e8" }}>
+                          fai richiesta di accesso
+                        </a>
+                        .
+                      </div>
+                    )}
                   </div>
                   <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
                     <span style={{ fontSize: 13, fontWeight: 600, color: STATO_INVITO[i.stato].colore, background: STATO_INVITO[i.stato].sfondo, padding: "4px 10px", borderRadius: 999 }}>
@@ -761,7 +787,7 @@ export default function PannelloCsePage() {
         </>
       )}
 
-      <form onSubmit={chiediAccesso} style={{ ...card, marginTop: 32 }}>
+      <form id="chiedi-accesso" onSubmit={chiediAccesso} style={{ ...card, marginTop: 32 }}>
         <h2 style={{ fontSize: 22, margin: "0 0 6px", color: "#111827" }}>Chiedi accesso a un cantiere</h2>
         <p style={{ fontSize: 14, color: "#6b7280", marginTop: 0 }}>
           Inserisci il codice cantiere che ti ha dato il committente o l'impresa. Poi dovrà approvare la tua richiesta.
