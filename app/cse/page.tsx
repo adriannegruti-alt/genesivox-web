@@ -120,9 +120,10 @@ type Collegamento = {
   cse_email: string;
   cse_impresa: string | null;
   origine: "invito_committente" | "richiesta_cse";
-  stato: "in_attesa" | "approvato";
+  stato: "in_attesa" | "approvato" | "rifiutato";
   puo_rispondere: boolean;
   puo_chiudere: boolean;
+  esito_da_vedere?: boolean;
 };
 
 const btnPieno: React.CSSProperties = { padding: "8px 16px", background: "#1a73e8", color: "#fff", border: "none", borderRadius: 8, cursor: "pointer", fontSize: 14 };
@@ -351,6 +352,11 @@ export default function PannelloCsePage() {
     carica();
   }
 
+  async function segnaRifiutoVisto(id: string) {
+    await supabase.rpc("segna_esito_visto", { p_id: id });
+    carica();
+  }
+
   async function rispondi(id: string, accetta: boolean) {
     setErrore(null);
     setMessaggio(null);
@@ -380,6 +386,8 @@ export default function PannelloCsePage() {
 
   const daRispondere = collegamenti.filter((c) => c.puo_rispondere);
   const inAttesa = collegamenti.filter((c) => c.stato === "in_attesa" && !c.puo_rispondere);
+  const rifiutate = collegamenti.filter((c) => c.stato === "rifiutato");
+  const accettate = collegamenti.filter((c) => c.stato === "approvato" && c.esito_da_vedere);
   const attivi = collegamenti.filter((c) => c.stato === "approvato");
 
   function descrizione(c: Collegamento) {
@@ -621,22 +629,46 @@ export default function PannelloCsePage() {
       {errore && <div style={{ ...card, marginTop: 16, color: "#c0392b", background: "#fdecea", borderColor: "#f5c6c0" }}>{errore}</div>}
       {messaggio && <div style={{ ...card, marginTop: 16, color: "#166534", background: "#e6f6ec", borderColor: "#b7e4c7" }}>{messaggio}</div>}
 
-      {(daRispondere.length > 0 || inAttesa.length > 0) && (
+      {(daRispondere.length > 0 || inAttesa.length > 0 || rifiutate.length > 0 || accettate.length > 0) && (
         <>
           <h2 style={{ fontSize: 22, margin: "32px 0 12px", color: "#111827" }}>Inviti e richieste</h2>
           <div style={{ display: "grid", gap: 12 }}>
-            {[...daRispondere, ...inAttesa].map((c) => (
-              <div key={c.id} style={{ ...card, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap", borderLeft: `6px solid ${c.puo_rispondere ? COLORI.giallo : "#9ca3af"}` }}>
+            {[...accettate, ...daRispondere, ...inAttesa, ...rifiutate].map((c) => (
+              <div key={c.id} style={{ ...card, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap", borderLeft: `6px solid ${c.stato === "rifiutato" ? COLORI.rosso : c.stato === "approvato" ? "#16a34a" : c.puo_rispondere ? COLORI.giallo : "#9ca3af"}` }}>
                 <div>
                   <div style={{ fontSize: 17, fontWeight: 700, color: BLU }}>{c.cantiere_nome}</div>
                   {c.cantiere_indirizzo && <div style={{ fontSize: 14, color: "#6b7280" }}>{c.cantiere_indirizzo}</div>}
                   <div style={{ fontSize: 14, color: "#4b5563", marginTop: 4 }}>
-                    {descrizione(c)}
-                    {!c.puo_rispondere && " · in attesa dell'altra parte"}
+                    {c.stato === "approvato" ? (
+                      <span style={{ color: "#166534", fontWeight: 600 }}>
+                        {c.origine === "richiesta_cse"
+                          ? "La tua richiesta di accesso è stata approvata: ora segui questo cantiere."
+                          : `${c.cse_impresa || c.cse_email} ha accettato il tuo invito: ora è collegato a questo cantiere.`}
+                      </span>
+                    ) : c.stato === "rifiutato" ? (
+                      <span style={{ color: COLORI.rosso, fontWeight: 600 }}>
+                        {c.cse_id === uid
+                          ? "La tua richiesta di accesso non è stata approvata. Se è un errore, senti il committente o l'impresa e rifai la richiesta con il codice del cantiere."
+                          : `${c.cse_impresa || c.cse_email} ha rifiutato il tuo invito.`}
+                      </span>
+                    ) : (
+                      <>
+                        {descrizione(c)}
+                        {!c.puo_rispondere && " · in attesa dell'altra parte"}
+                      </>
+                    )}
                   </div>
                 </div>
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                  {c.puo_rispondere ? (
+                  {c.stato === "approvato" ? (
+                    <button onClick={() => segnaRifiutoVisto(c.id)} style={btnVuoto}>
+                      OK, ho capito
+                    </button>
+                  ) : c.stato === "rifiutato" ? (
+                    <button onClick={() => segnaRifiutoVisto(c.id)} style={btnVuoto}>
+                      OK, ho capito
+                    </button>
+                  ) : c.puo_rispondere ? (
                     <>
                       <button onClick={() => rispondi(c.id, true)} style={btnPieno}>
                         {c.cse_id === uid ? "Accetta" : "Approva"}
