@@ -176,6 +176,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       const { data: av } = await supabase.rpc("pos_avvisi");
       const r0 = ((av as any[]) || [])[0];
       if (r0) n += Number(r0.da_esaminare || 0) + Number(r0.esiti || 0);
+      const { data: pv } = await supabase.rpc("prescrizioni_avvisi");
+      const p0 = ((pv as any[]) || [])[0];
+      if (p0) n += Number(p0.da_verificare || 0) + Number(p0.da_vedere || 0);
       setRichiesteDaGestire(n);
     } catch {
       // offline: lasciamo il numero com'e'
