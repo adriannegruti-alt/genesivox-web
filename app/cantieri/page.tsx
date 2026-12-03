@@ -288,12 +288,24 @@ export default function CantieriPage() {
                 {p.nota && <div style={{ fontSize: 14, color: "#374151", marginTop: 4 }}>&ldquo;{p.nota}&rdquo;</div>}
                 {p.scadenza && p.stato !== "chiusa" && <div style={{ fontSize: 13, color: "#6b7280", marginTop: 2 }}>Da risolvere entro il {new Date(p.scadenza).toLocaleDateString("it-IT")}</div>}
               </div>
-              <Link
-                href={`/cantieri/${p.cantiere_id}/attivita`}
-                style={{ padding: "8px 16px", background: "#1a73e8", color: "#fff", borderRadius: 8, fontSize: 14, textDecoration: "none" }}
-              >
-                Apri
-              </Link>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <Link
+                  href={`/cantieri/${p.cantiere_id}/attivita`}
+                  style={{ padding: "8px 16px", background: "#1a73e8", color: "#fff", borderRadius: 8, fontSize: 14, textDecoration: "none" }}
+                >
+                  Apri
+                </Link>
+                <button
+                  onClick={async () => {
+                    await supabase.rpc("segna_prescrizione_vista", { p_id: p.id });
+                    window.dispatchEvent(new Event("avvisi-aggiornati"));
+                    caricaCollegamentiCse();
+                  }}
+                  style={{ padding: "8px 16px", background: "#fff", color: "#374151", border: "1px solid #d1d5db", borderRadius: 8, cursor: "pointer", fontSize: 14 }}
+                >
+                  OK, ho letto
+                </button>
+              </div>
             </div>
           ))}
         </div>
@@ -320,12 +332,24 @@ export default function CantieriPage() {
                   </div>
                   {p.nota && <div style={{ fontSize: 14, color: "#374151", marginTop: 4 }}>&ldquo;{p.nota}&rdquo;</div>}
                 </div>
-                <Link
-                  href={`/cantieri/${p.cantiere_id}/pos`}
-                  style={{ padding: "8px 16px", background: "#1a73e8", color: "#fff", borderRadius: 8, fontSize: 14, textDecoration: "none" }}
-                >
-                  Apri il POS
-                </Link>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  <Link
+                    href={`/cantieri/${p.cantiere_id}/pos`}
+                    style={{ padding: "8px 16px", background: "#1a73e8", color: "#fff", borderRadius: 8, fontSize: 14, textDecoration: "none" }}
+                  >
+                    Apri il POS
+                  </Link>
+                  <button
+                    onClick={async () => {
+                      await supabase.rpc("segna_pos_visto", { p_documento: p.documento_id });
+                      window.dispatchEvent(new Event("avvisi-aggiornati"));
+                      caricaCollegamentiCse();
+                    }}
+                    style={{ padding: "8px 16px", background: "#fff", color: "#374151", border: "1px solid #d1d5db", borderRadius: 8, cursor: "pointer", fontSize: 14 }}
+                  >
+                    OK, ho letto
+                  </button>
+                </div>
               </div>
             );
           })}
