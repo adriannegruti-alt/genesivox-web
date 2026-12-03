@@ -31,6 +31,7 @@ type Urgenza = {
   dettaglio: string;
   scadenza: string;
   giorni: number;
+  documento_id?: string | null;
 };
 
 const COLORI: Record<Semaforo, string> = { rosso: "#c0392b", giallo: "#d68a00", verde: "#16a34a" };
@@ -960,7 +961,7 @@ export default function PannelloCsePage() {
                       ({formatoData(u.scadenza)})
                     </div>
                   </div>
-                  <Link href={u.tipo === "attivita" ? `/cantieri/${u.cantiere_id}/attivita` : String(u.titolo).trim().toLowerCase() === "pos" ? `/cantieri/${u.cantiere_id}/pos?impresa=${encodeURIComponent(u.dettaglio || "")}` : `/cantieri/${u.cantiere_id}`} style={linkBtn}>
+                  <Link href={u.tipo === "attivita" ? `/cantieri/${u.cantiere_id}/attivita` : String(u.titolo).trim().toLowerCase() === "pos" ? `/cantieri/${u.cantiere_id}/pos?${u.documento_id ? "doc=" + u.documento_id : "impresa=" + encodeURIComponent(u.dettaglio || "")}` : `/cantieri/${u.cantiere_id}`} style={linkBtn}>
                     Apri
                   </Link>
                 </div>
