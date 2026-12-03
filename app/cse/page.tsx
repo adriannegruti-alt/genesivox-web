@@ -134,15 +134,17 @@ type InvitoCliente = {
   email: string;
   nome: string | null;
   creato_il: string;
-  stato: "invitato" | "registrato" | "con_cantieri";
+  stato: "invitato" | "registrato" | "con_cantieri" | "collegato";
   cse_email: string | null;
   ultimo_invio: string | null;
+  cantieri_collegati: number;
 };
 
 const STATO_INVITO: Record<InvitoCliente["stato"], { testo: string; colore: string; sfondo: string }> = {
   invitato: { testo: "Invitato", colore: "#6b7280", sfondo: "#f1f2f4" },
   registrato: { testo: "Registrato", colore: "#8a5a00", sfondo: "#fff4d6" },
   con_cantieri: { testo: "Usa GENESIVOX", colore: "#16a34a", sfondo: "#e6f6ec" },
+  collegato: { testo: "Collegato", colore: "#166534", sfondo: "#c9efd6" },
 };
 
 export default function PannelloCsePage() {
@@ -204,6 +206,18 @@ export default function PannelloCsePage() {
 
   useEffect(() => {
     carica();
+    // Si aggiorna da solo: ogni minuto e quando torni su questa scheda del browser
+    const ogni = setInterval(() => {
+      if (document.visibilityState === "visible") carica();
+    }, 60000);
+    function alRitorno() {
+      if (document.visibilityState === "visible") carica();
+    }
+    document.addEventListener("visibilitychange", alRitorno);
+    return () => {
+      clearInterval(ogni);
+      document.removeEventListener("visibilitychange", alRitorno);
+    };
   }, []);
 
   function nomeVisibile(): string {
@@ -547,7 +561,7 @@ export default function PannelloCsePage() {
           <div style={{ marginTop: 16 }}>
             <div style={{ fontSize: 14, color: "#4b5563", marginBottom: 8 }}>
               {inviti.length} {inviti.length === 1 ? "invito" : "inviti"} · {inviti.filter((i) => i.stato !== "invitato").length} registrati ·{" "}
-              {inviti.filter((i) => i.stato === "con_cantieri").length} già al lavoro
+              {inviti.filter((i) => i.stato === "con_cantieri" || i.stato === "collegato").length} già al lavoro · {inviti.filter((i) => i.stato === "collegato").length} collegati a te
             </div>
             <div style={{ display: "grid", gap: 8 }}>
               {inviti.map((i) => (
@@ -562,7 +576,12 @@ export default function PannelloCsePage() {
                       {formatoData(i.creato_il.slice(0, 10))}
                       {i.cse_email ? ` · invitato da ${i.cse_email}` : ""}
                     </div>
-                    {i.stato !== "invitato" && (
+                    {i.stato === "collegato" && (
+                      <div style={{ fontSize: 12, color: "#166534", marginTop: 4 }}>
+                        {i.cantieri_collegati} {i.cantieri_collegati === 1 ? "cantiere collegato" : "cantieri collegati"}: li trovi nel tuo pannello, qui sotto.
+                      </div>
+                    )}
+                    {(i.stato === "registrato" || i.stato === "con_cantieri") && (
                       <div style={{ fontSize: 12, color: "#8a5a00", marginTop: 4 }}>
                         Ha già un account: per seguire il suo cantiere chiedi il codice e{" "}
                         <a href="#chiedi-accesso" onClick={(e) => { e.preventDefault(); vaiAChiediAccesso(); }} style={{ color: "#1a73e8" }}>
