@@ -40,13 +40,13 @@ export async function POST(request: Request) {
   const invito = ((lista as any[]) || []).find((x: any) => x.id === id);
   if (!invito) return NextResponse.json({ ok: false, errore: "Invito non trovato." }, { status: 404 });
   if (invito.stato !== "invitato") {
-    return NextResponse.json({ ok: false, errore: "Questa persona si e' gia' registrata." }, { status: 409 });
+    return NextResponse.json({ ok: false, errore: "Questa persona si è già registrata." }, { status: 409 });
   }
 
   const { data: prenotato, error: errPren } = await supabase.rpc("prenota_invio_invito_cliente", { p_id: id });
   if (errPren) return NextResponse.json({ ok: false, errore: "Non riesco a preparare l'invio." }, { status: 500 });
   if (!prenotato) {
-    return NextResponse.json({ ok: false, errore: "Hai gia' inviato l'email a questo indirizzo nelle ultime 24 ore." }, { status: 429 });
+    return NextResponse.json({ ok: false, errore: "Hai già inviato l'email a questo indirizzo nelle ultime 24 ore." }, { status: 429 });
   }
 
   const { data: m } = await supabase.rpc("mio_marchio_cse");
@@ -59,7 +59,7 @@ export async function POST(request: Request) {
   const righe = [
     saluto,
     `${studio} la invita a usare GENESIVOX, la piattaforma per tenere documenti, scadenze e verbali di sicurezza dei suoi cantieri in un unico posto.`,
-    `Si registra qui: ${SITO}/crea-account . Poi crea il cantiere e invita ${studio} come CSE/CSP dalla scheda "Persone": potra' seguirlo senza scambi di email e carte.`,
+    `Si registra qui: ${SITO}/crea-account . Poi crea il cantiere e invita ${studio} come CSE/CSP dalla scheda "Persone": potrà seguirlo senza scambi di email e carte.`,
   ];
   if (telefono) righe.push(`Per qualsiasi dubbio: ${telefono}.`);
   const testo = righe.join("\n\n");
@@ -89,7 +89,7 @@ ${telefono ? `<p>Per qualsiasi dubbio: <strong>${esc(telefono)}</strong>.</p>` :
   if (!risposta.ok) {
     console.error("Resend ha rifiutato l'invio:", risposta.status, await risposta.text());
     await supabase.rpc("annulla_prenotazione_invio_cliente", { p_id: id });
-    return NextResponse.json({ ok: false, errore: "L'email non e' partita. Riprova tra poco." }, { status: 502 });
+    return NextResponse.json({ ok: false, errore: "L'email non è partita. Riprova tra poco." }, { status: 502 });
   }
   return NextResponse.json({ ok: true });
 }
