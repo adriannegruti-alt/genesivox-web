@@ -163,6 +163,12 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("marchio-cse-aggiornato", aggiorna);
   }, []);
 
+  useEffect(() => {
+    if (csePuro && (pathname === "/dashboard" || pathname === "/")) {
+      router.replace("/cse");
+    }
+  }, [csePuro, pathname]);
+
   async function contaRichieste() {
     try {
       const { data } = await supabase.rpc("elenco_collegamenti_cse", { p_cantiere: null });
@@ -272,7 +278,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       >
         <div className="shell-topbar-menu" style={{ display: "flex", alignItems: "center", gap: 6 }}>
           <Link
-            href="/dashboard"
+            href={csePuro ? "/cse" : "/dashboard"}
             onClick={() => setMenuAperto(null)}
             style={{
               marginRight: 14,
