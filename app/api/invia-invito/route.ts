@@ -61,7 +61,7 @@ export async function POST(request: Request) {
     `${studio} la invita a usare GENESIVOX, la piattaforma per tenere documenti, scadenze e verbali di sicurezza dei suoi cantieri in un unico posto.`,
     `Si registra qui: ${SITO}/crea-account . Poi crea il cantiere e invita ${studio} come CSE/CSP dalla scheda "Persone": potrà seguirlo senza scambi di email e carte.`,
   ];
-  if (telefono) righe.push(`Per qualsiasi dubbio: ${telefono}.`);
+  if (telefono) righe.push(`Per qualsiasi dubbio puoi contattarci al cellulare: ${telefono}`);
   const testo = righe.join("\n\n");
 
   const html = `<div style="font-family:Arial,sans-serif;font-size:15px;color:#1f2937;max-width:560px;margin:auto;line-height:1.5">
@@ -69,7 +69,7 @@ export async function POST(request: Request) {
 <p><strong>${esc(studio)}</strong> la invita a usare <strong>GENESIVOX</strong>, la piattaforma per tenere documenti, scadenze e verbali di sicurezza dei suoi cantieri in un unico posto.</p>
 <p>Si registra con il pulsante qui sotto, poi crea il cantiere e invita ${esc(studio)} come CSE/CSP dalla scheda &quot;Persone&quot;: potr&agrave; seguirlo senza scambi di email e carte.</p>
 <p style="margin:24px 0"><a href="${SITO}/crea-account" style="background:#1a73e8;color:#fff;text-decoration:none;padding:12px 22px;border-radius:8px;display:inline-block">Registrati su GENESIVOX</a></p>
-${telefono ? `<p>Per qualsiasi dubbio: <strong>${esc(telefono)}</strong>.</p>` : ""}
+${telefono ? `<p>Per qualsiasi dubbio puoi contattarci al cellulare: <strong>${esc(telefono)}</strong></p>` : ""}
 <p style="font-size:12px;color:#6b7280;border-top:1px solid #e5e7eb;padding-top:12px;margin-top:24px">Ricevi questo messaggio perch&eacute; ${esc(studio)} ha inserito il tuo indirizzo per invitarti. Se non ti riguarda, ignora questo messaggio.</p>
 </div>`;
 
