@@ -73,6 +73,7 @@ export default function PosCantierePage() {
   const [storico, setStorico] = useState<Evento[]>([]);
   const [inCorso, setInCorso] = useState(false);
   const [uid, setUid] = useState<string | null>(null);
+  const [evidenziato, setEvidenziato] = useState<string | null>(null);
 
   async function carica() {
     const { data: u } = await supabase.auth.getUser();
@@ -88,6 +89,21 @@ export default function PosCantierePage() {
   useEffect(() => {
     if (cantiereId) carica();
   }, [cantiereId]);
+
+  // Se arrivi da un avviso, scorre fino al POS giusto e lo evidenzia per qualche secondo
+  const [giaScorso, setGiaScorso] = useState(false);
+  useEffect(() => {
+    if (giaScorso || righe.length === 0) return;
+    const q = new URLSearchParams(window.location.search);
+    const doc = q.get("doc");
+    const imp = (q.get("impresa") || "").trim().toLowerCase();
+    const target = righe.find((r) => (doc && r.documento_id === doc) || (!doc && imp && r.impresa_nome.trim().toLowerCase() === imp));
+    setGiaScorso(true);
+    if (!target) return;
+    setEvidenziato(target.impresa_id);
+    setTimeout(() => document.getElementById("pos-" + target.impresa_id)?.scrollIntoView({ behavior: "smooth", block: "center" }), 150);
+    setTimeout(() => setEvidenziato(null), 3500);
+  }, [righe, giaScorso]);
 
   async function apriFile(path: string | null) {
     if (!path) return;
@@ -177,7 +193,11 @@ export default function PosCantierePage() {
           const st = STATI[r.stato] || STATI.da_esaminare;
           const sua = r.documento_id !== null && uid !== null && r.impresa_id === uid; // solo il POS della mia impresa
           return (
-            <div key={r.impresa_id} style={{ ...card, borderLeft: `6px solid ${st.colore}` }}>
+            <div
+              key={r.impresa_id}
+              id={"pos-" + r.impresa_id}
+              style={{ ...card, borderLeft: `6px solid ${st.colore}`, boxShadow: evidenziato === r.impresa_id ? "0 0 0 4px #bfdbfe" : undefined, transition: "box-shadow 0.4s" }}
+            >
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10, flexWrap: "wrap" }}>
                 <div>
                   <div style={{ fontSize: 18, fontWeight: 700, color: "#1e3a5f" }}>{r.impresa_nome}</div>
