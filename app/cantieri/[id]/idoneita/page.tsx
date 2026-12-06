@@ -155,7 +155,7 @@ export default function IdoneitaPage() {
                       )}
                     </div>
 
-                    {rifiutoDi === r.documento_id && (
+                    {rifiutoDi !== null && r.documento_id !== null && rifiutoDi === r.documento_id && (
                       <div style={{ marginTop: 8 }}>
                         <input autoFocus placeholder="Cosa deve correggere l'impresa?" value={nota} onChange={(e) => setNota(e.target.value)} style={campo} />
                         <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
