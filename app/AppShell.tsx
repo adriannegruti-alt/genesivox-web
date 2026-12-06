@@ -206,6 +206,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       const { data: gv } = await supabase.rpc("genesivox_avvisi");
       const g0 = ((gv as any[]) || [])[0];
       if (g0) n += Number(g0.n || 0);
+      const { data: iv } = await supabase.rpc("idoneita_avvisi");
+      const i0 = ((iv as any[]) || [])[0];
+      if (i0) n += Number(i0.n || 0);
       setRichiesteDaGestire(n);
     } catch {
       // offline: lasciamo il numero com'e'
