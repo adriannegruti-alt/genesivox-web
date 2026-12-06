@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabaseClient";
 
@@ -222,51 +222,63 @@ export default function CompensiPage() {
   function azioni(r: Riga) {
     const s = stato(r);
     if (s === "annullato") return <span style={{ color: "#c0392b" }}>Annullato: {r.annullato_motivo}</span>;
+    const aperta = incassaDi === r.id || proDi === r.id || annullaDi === r.id;
+    return (
+      <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+        {s !== "incassato" && (
+          <button disabled={aperta} style={{ ...btnVuoto, padding: "3px 10px", color: "#166534", borderColor: "#16a34a" }} onClick={() => { setIncassaDi(r.id); setImpPag(String(residuo(r)).replace(".", ",")); setDataIncasso(new Date().toISOString().slice(0, 10)); setProDi(null); setAnnullaDi(null); }}>
+            Registra un pagamento
+          </button>
+        )}
+        {s !== "incassato" && (
+          <button disabled={aperta} style={{ ...btnVuoto, padding: "3px 10px" }} onClick={() => { setProDi(r.id); setDataPro(scadEff(r) || ""); setIncassaDi(null); setAnnullaDi(null); }}>Nuova scadenza</button>
+        )}
+        {(Number(r.pagato) > 0 || r.incassato_il) && (
+          <button style={{ ...btnVuoto, padding: "3px 10px" }} onClick={() => apriPagamenti(r.id)}>{pagDi === r.id ? "Chiudi i pagamenti" : "Pagamenti"}</button>
+        )}
+        <button disabled={aperta} style={{ ...btnVuoto, padding: "3px 10px" }} onClick={() => { setAnnullaDi(r.id); setIncassaDi(null); setProDi(null); setMotivo(""); }}>Annulla fattura</button>
+      </div>
+    );
+  }
+
+  // Moduli a tutta larghezza, sotto la riga della fattura
+  function modulo(r: Riga) {
+    const riquadro: React.CSSProperties = { background: "#f9fafb", border: "1px solid #e5e7eb", borderRadius: 12, padding: 14 };
+    const invio = (fn: () => void) => (e: React.KeyboardEvent) => { if (e.key === "Enter") fn(); };
     if (incassaDi === r.id)
       return (
-        <div style={{ minWidth: 200 }}>
-          <div style={{ fontSize: 12, marginBottom: 4 }}>Resta da incassare: <b>{euro(residuo(r))}</b></div>
-          <input placeholder="Importo ricevuto €" value={impPag} onChange={(e) => setImpPag(e.target.value)} style={{ ...campo, marginBottom: 4 }} inputMode="decimal" />
-          <label style={{ fontSize: 12 }}>Data del pagamento <input type="date" value={dataIncasso} onChange={(e) => setDataIncasso(e.target.value)} style={{ padding: 3 }} /></label>
-          <input placeholder="Nota (facoltativa)" value={notaPag} onChange={(e) => setNotaPag(e.target.value)} style={{ ...campo, margin: "4px 0" }} />
-          <button style={{ ...btnPieno, padding: "3px 10px" }} onClick={() => incassa(r.id)}>Registra</button>{" "}
-          <button style={{ ...btnVuoto, padding: "3px 10px" }} onClick={() => setIncassaDi(null)}>Indietro</button>
+        <div style={riquadro}>
+          <div style={{ fontSize: 14, marginBottom: 8 }}>Registra un pagamento · resta da incassare: <b>{euro(residuo(r))}</b></div>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
+            <label style={{ fontSize: 12, color: "#6b7280" }}>Importo ricevuto (€)<input autoFocus value={impPag} onChange={(e) => setImpPag(e.target.value)} onKeyDown={invio(() => incassa(r.id))} style={{ ...campo, width: 160, display: "block" }} inputMode="decimal" /></label>
+            <label style={{ fontSize: 12, color: "#6b7280" }}>Data del pagamento<input type="date" value={dataIncasso} onChange={(e) => setDataIncasso(e.target.value)} style={{ ...campo, width: 160, display: "block" }} /></label>
+            <label style={{ fontSize: 12, color: "#6b7280", flex: "1 1 200px" }}>Nota (facoltativa)<input value={notaPag} onChange={(e) => setNotaPag(e.target.value)} onKeyDown={invio(() => incassa(r.id))} style={{ ...campo, display: "block" }} /></label>
+            <button style={btnPieno} onClick={() => incassa(r.id)}>Registra il pagamento</button>
+            <button style={btnVuoto} onClick={() => setIncassaDi(null)}>Annulla</button>
+          </div>
         </div>
       );
     if (proDi === r.id)
       return (
-        <div>
-          <label style={{ fontSize: 12 }}>Nuova scadenza concordata <input type="date" value={dataPro} onChange={(e) => setDataPro(e.target.value)} style={{ padding: 3 }} /></label>
-          <div style={{ marginTop: 4 }}>
-            <button style={{ ...btnPieno, padding: "3px 10px" }} onClick={() => proroga(r.id)}>Salva</button>{" "}
-            <button style={{ ...btnVuoto, padding: "3px 10px" }} onClick={() => setProDi(null)}>Indietro</button>
+        <div style={riquadro}>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
+            <label style={{ fontSize: 12, color: "#6b7280" }}>Nuova scadenza concordata<input type="date" value={dataPro} onChange={(e) => setDataPro(e.target.value)} style={{ ...campo, width: 180, display: "block" }} /></label>
+            <button style={btnPieno} onClick={() => proroga(r.id)}>Salva la scadenza</button>
+            <button style={btnVuoto} onClick={() => setProDi(null)}>Annulla</button>
           </div>
         </div>
       );
     if (annullaDi === r.id)
       return (
-        <div>
-          <input placeholder="Motivo" value={motivo} onChange={(e) => setMotivo(e.target.value)} style={{ ...campo, marginBottom: 4 }} />
-          <button style={{ ...btnVuoto, padding: "3px 10px" }} onClick={() => annulla(r.id)}>Conferma</button>{" "}
-          <button style={{ ...btnVuoto, padding: "3px 10px" }} onClick={() => setAnnullaDi(null)}>Indietro</button>
+        <div style={riquadro}>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
+            <label style={{ fontSize: 12, color: "#6b7280", flex: "1 1 260px" }}>Motivo dell&apos;annullamento<input autoFocus value={motivo} onChange={(e) => setMotivo(e.target.value)} onKeyDown={invio(() => annulla(r.id))} style={{ ...campo, display: "block" }} /></label>
+            <button style={btnPieno} onClick={() => annulla(r.id)}>Conferma</button>
+            <button style={btnVuoto} onClick={() => setAnnullaDi(null)}>Indietro</button>
+          </div>
         </div>
       );
-    return (
-      <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
-        {s !== "incassato" && (
-          <button style={{ ...btnVuoto, padding: "3px 10px", color: "#166534", borderColor: "#16a34a" }} onClick={() => { setIncassaDi(r.id); setImpPag(String(residuo(r)).replace(".", ",")); setDataIncasso(new Date().toISOString().slice(0, 10)); setProDi(null); setAnnullaDi(null); }}>
-            Registra un pagamento
-          </button>
-        )}
-        {s !== "incassato" && (
-          <button style={{ ...btnVuoto, padding: "3px 10px" }} onClick={() => { setProDi(r.id); setDataPro(scadEff(r) || ""); setIncassaDi(null); setAnnullaDi(null); }}>Nuova scadenza</button>
-        )}
-        {(Number(r.pagato) > 0 || r.incassato_il) && (
-          <button style={{ ...btnVuoto, padding: "3px 10px" }} onClick={() => apriPagamenti(r.id)}>{pagDi === r.id ? "Chiudi i pagamenti" : "Pagamenti"}</button>
-        )}
-        <button style={{ ...btnVuoto, padding: "3px 10px" }} onClick={() => { setAnnullaDi(r.id); setIncassaDi(null); setProDi(null); setMotivo(""); }}>Annulla fattura</button>
-      </div>
-    );
+    return null;
   }
 
   function elencoPagamenti(r: Riga) {
@@ -314,8 +326,10 @@ export default function CompensiPage() {
           {lista.map((r) => {
             const s = stato(r);
             const k = colori[s];
+            const extra = modulo(r) || (pagDi === r.id ? elencoPagamenti(r) : null);
             return (
-              <tr key={r.id} style={s === "annullato" ? { opacity: 0.55 } : undefined}>
+              <Fragment key={r.id}>
+              <tr style={s === "annullato" ? { opacity: 0.55 } : undefined}>
                 <td style={td}>{r.numero_fattura || "—"}<div style={{ color: "#6b7280" }}>{giorni(r.data_fattura)}</div></td>
                 {mostraCliente && <td style={td}>{r.cliente}{r.note ? <div style={{ color: "#6b7280" }}>{r.note}</div> : null}</td>}
                 <td style={td}>{r.cantiere_nome || "—"}</td>
@@ -331,8 +345,14 @@ export default function CompensiPage() {
                   {euro(r.importo)}
                   {s !== "annullato" && Number(r.pagato) > 0 && !r.incassato_il ? <div style={{ color: "#b45309", fontSize: 12, textDecoration: "none" }}>pagato {euro(r.pagato)}<br />resta {euro(residuo(r))}</div> : null}
                 </td>
-                <td style={td}>{azioni(r)}{pagDi === r.id ? elencoPagamenti(r) : null}</td>
+                <td style={td}>{azioni(r)}</td>
               </tr>
+              {extra && (
+                <tr>
+                  <td colSpan={mostraCliente ? 7 : 6} style={{ padding: "6px 8px 12px" }}>{extra}</td>
+                </tr>
+              )}
+              </Fragment>
             );
           })}
         </tbody>
