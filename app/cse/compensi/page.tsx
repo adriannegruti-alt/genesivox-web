@@ -56,6 +56,18 @@ function periodo(anno: number, t: number) {
 }
 
 export default function CompensiPage() {
+  const [vietato, setVietato] = useState(false);
+  useEffect(() => {
+    async function controlla() {
+      const { data: u } = await supabase.auth.getUser();
+      const uid = u?.user?.id;
+      if (!uid) return setVietato(true);
+      const { data: p } = await supabase.from("profili").select("ruolo").eq("id", uid).maybeSingle();
+      const r = (p as any)?.ruolo;
+      if (r !== "coordinatore" && r !== "admin") setVietato(true);
+    }
+    controlla();
+  }, []);
   const oggi = new Date();
   const [anno, setAnno] = useState(oggi.getFullYear());
   const [trim, setTrim] = useState(Math.floor(oggi.getMonth() / 3));
@@ -208,6 +220,14 @@ export default function CompensiPage() {
     a.download = vista === "aperti" ? "da_incassare.csv" : `compensi_clienti_${anno}_T${trim + 1}.csv`;
     a.click();
   }
+
+    if (vietato)
+    return (
+      <div style={{ padding: 32, fontFamily: "sans-serif", maxWidth: 600, margin: "0 auto" }}>
+        <h2>Pagina riservata</h2>
+        <p style={{ color: "#6b7280" }}>Questa sezione è disponibile solo per gli account CSE/CSP.</p>
+      </div>
+    );
 
   if (caricamento) return <p style={{ padding: 24 }}>Caricamento...</p>;
 
