@@ -31,11 +31,14 @@ export default function CompensiGenesivoxPage() {
   const [caricamento, setCaricamento] = useState(true);
   const [aperto, setAperto] = useState<string | null>(null);
   const [dettaglio, setDettaglio] = useState<Det[]>([]);
+  const [sel, setSel] = useState<string | null>(null);
+  const [clienti, setClienti] = useState<Det[]>([]);
   const [fattDi, setFattDi] = useState<string | null>(null);
   const [numero, setNumero] = useState("");
   const [dataF, setDataF] = useState(new Date().toISOString().slice(0, 10));
 
   async function carica() {
+    await supabase.rpc("sincronizza_clienti_cse", { p_tutti: false });
     const { data, error } = await supabase.rpc("riepilogo_genesivox_cse");
     if (error) setErrore("Per usare questa pagina manca un aggiornamento del database (0086). " + error.message);
     else setRighe((data as Trim[]) || []);
@@ -44,6 +47,24 @@ export default function CompensiGenesivoxPage() {
   useEffect(() => {
     carica();
   }, []);
+
+  // trimestre mostrato nelle schede dei clienti: il primo da fatturare, altrimenti quello in corso
+  useEffect(() => {
+    if (righe.length === 0) return;
+    const gia = sel && righe.some((r) => `${r.anno}-${r.trimestre}` === sel);
+    if (gia) return;
+    const p = righe.find((r) => r.stato === "da_fatturare" && r.importo > 0) || righe.find((r) => r.stato === "in_corso") || righe[0];
+    setSel(`${p.anno}-${p.trimestre}`);
+  }, [righe]);
+  useEffect(() => {
+    async function leggi() {
+      if (!sel) return;
+      const [a, t] = sel.split("-").map(Number);
+      const { data } = await supabase.rpc("dettaglio_genesivox_cse", { p_anno: a, p_trim: t });
+      setClienti((data as Det[]) || []);
+    }
+    leggi();
+  }, [sel, righe]);
 
   const chiave = (r: Trim) => `${r.anno}-${r.trimestre}`;
 
@@ -71,6 +92,7 @@ export default function CompensiGenesivoxPage() {
   const daFatt = righe.filter((r) => r.stato === "da_fatturare" && r.importo > 0);
   const totFatturato = righe.filter((r) => r.stato === "fatturato").reduce((s, r) => s + Number(r.importo), 0);
   const pct = righe[0]?.percentuale ?? 40;
+  const selTrim = righe.find((r) => chiave(r) === sel);
 
   return (
     <div style={{ padding: "32px 24px", fontFamily: "sans-serif", maxWidth: 960, margin: "0 auto" }}>
@@ -98,6 +120,65 @@ export default function CompensiGenesivoxPage() {
           <div style={{ fontSize: 26, fontWeight: 700, color: "#1e3a5f" }}>{euro(totFatturato)}</div>
         </div>
       </div>
+
+      {righe.length > 0 && selTrim && (
+        <div style={{ ...card, marginBottom: 16 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap", alignItems: "center", marginBottom: 10 }}>
+            <div>
+              <div style={{ fontSize: 12, color: "#6b7280" }}>I TUOI CLIENTI NEL TRIMESTRE</div>
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 4 }}>
+                {righe.map((r) => {
+                  const k = chiave(r);
+                  return (
+                    <button key={k} onClick={() => setSel(k)} style={{ ...btnVuoto, ...(sel === k ? { background: "#1e3a5f", color: "#fff", borderColor: "#1e3a5f" } : {}) }}>
+                      {MESI[r.trimestre - 1]} {r.anno}{r.stato === "da_fatturare" && r.importo > 0 ? " ●" : ""}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <div style={{ textAlign: "right", background: "#eef4ff", borderRadius: 12, padding: "10px 16px" }}>
+              <div style={{ fontSize: 12, color: "#1d4ed8", fontWeight: 700 }}>
+                {selTrim.stato === "fatturato" ? "GIÀ FATTURATO A GENESIVOX" : selTrim.stato === "in_corso" ? "TOTALE MATURATO FINORA" : "TOTALE DA FATTURARE A GENESIVOX"}
+              </div>
+              <div style={{ fontSize: 30, fontWeight: 800, color: "#1e3a5f" }}>{euro(selTrim.importo)}</div>
+              <div style={{ fontSize: 11, color: "#6b7280" }}>somma delle quote di tutti i tuoi clienti, già calcolata</div>
+            </div>
+          </div>
+
+          {clienti.length === 0 ? (
+            <div style={{ color: "#6b7280", fontSize: 14 }}>Nessun cliente in questo trimestre.</div>
+          ) : (
+            <div style={{ display: "grid", gap: 10, gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))" }}>
+              {clienti.map((d, i) => (
+                <div key={i} style={{ border: "1px solid #e5e7eb", borderRadius: 14, padding: 14, borderTop: `4px solid ${d.stato === "prova" ? "#9ca3af" : "#16a34a"}` }}>
+                  <div style={{ fontSize: 16, fontWeight: 700, color: "#1e3a5f" }}>{d.cliente_nome}</div>
+                  <div style={{ fontSize: 12, color: d.stato === "prova" ? "#6b7280" : "#166534", fontWeight: 600 }}>
+                    {d.stato === "prova" ? "In prova · 0 €" : `Pagante · ${d.mesi} ${d.mesi === 1 ? "mese" : "mesi"} nel trimestre`}
+                  </div>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 10 }}>
+                    <div style={{ background: "#f3f4f6", borderRadius: 10, padding: 10 }}>
+                      <div style={{ fontSize: 11, color: "#6b7280" }}>PIANO{d.piano ? ` (${d.piano})` : ""}</div>
+                      <div style={{ fontSize: 18, fontWeight: 700 }}>{euro(d.importo_mensile)}</div>
+                      <div style={{ fontSize: 11, color: "#6b7280" }}>al mese</div>
+                    </div>
+                    <div style={{ background: "#e6f6ec", borderRadius: 10, padding: 10 }}>
+                      <div style={{ fontSize: 11, color: "#166534" }}>TUA CONSULENZA</div>
+                      <div style={{ fontSize: 18, fontWeight: 700, color: "#166534" }}>{euro(d.quota)}</div>
+                      <div style={{ fontSize: 11, color: "#166534" }}>{pct}% del piano</div>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+          {selTrim.stato === "da_fatturare" && selTrim.importo > 0 && (
+            <div style={{ marginTop: 12, fontSize: 13, color: "#b45309" }}>
+              Il trimestre è finito: fattura <b>{euro(selTrim.importo)}</b> a GENESIVOX e registralo qui sotto con <b>Ho fatturato a GENESIVOX</b>.
+            </div>
+          )}
+        </div>
+      )}
 
       {righe.length === 0 ? (
         <div style={{ ...card, color: "#6b7280" }}>Non c&apos;è ancora nessun cliente registrato. Quando un cliente che hai portato inizia la prova o l&apos;abbonamento, comparirà qui.</div>
