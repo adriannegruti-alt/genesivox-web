@@ -44,6 +44,7 @@ export default function GestioneCompensiPage() {
   const [azData, setAzData] = useState(oggiIso());
 
   async function caricaBase() {
+    await supabase.rpc("sincronizza_clienti_cse", { p_tutti: true });
     const { data, error } = await supabase.rpc("admin_elenco_cse");
     if (error) setErrore("Manca l'aggiornamento 0086 oppure non sei amministratore. " + error.message);
     else setCse((data as Cse[]) || []);
@@ -96,6 +97,7 @@ export default function GestioneCompensiPage() {
 
       <div style={card}>
         <b>Abbonamenti dei clienti</b>
+        <div style={{ fontSize: 12, color: "#6b7280", marginTop: 4 }}>I clienti invitati dal CSE/CSP compaiono qui da soli, in prova, appena si registrano. Per passarli a pagante usa "Passa a pagante". Il modulo "Aggiungi" serve solo per le eccezioni.</div>
         <div style={{ marginTop: 8 }}>
           <select value={scelto} onChange={(e) => setScelto(e.target.value)} style={campo}>
             <option value="">Scegli il CSE/CSP...</option>
