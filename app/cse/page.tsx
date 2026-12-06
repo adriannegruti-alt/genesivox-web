@@ -628,6 +628,9 @@ export default function PannelloCsePage() {
             <Link href="/cse/compensi" style={{ ...btnVuoto, marginTop: 6, marginLeft: 6, padding: "4px 12px", fontSize: 13, textDecoration: "none", display: "inline-block" }}>
               💶 Compensi clienti
             </Link>
+            <Link href="/cse/compensi-genesivox" style={{ ...btnVuoto, marginTop: 6, marginLeft: 6, padding: "4px 12px", fontSize: 13, textDecoration: "none", display: "inline-block" }}>
+              🧾 Compensi GENESIVOX
+            </Link>
           </div>
         </div>
 
