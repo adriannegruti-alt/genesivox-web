@@ -197,6 +197,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       const { data: sv } = await supabase.rpc("sospensioni_avvisi");
       const s0 = ((sv as any[]) || [])[0];
       if (s0) n += Number(s0.n || 0);
+      const { data: dv } = await supabase.rpc("documenti_cse_avvisi");
+      const d0 = ((dv as any[]) || [])[0];
+      if (d0) n += Number(d0.n || 0);
       setRichiesteDaGestire(n);
     } catch {
       // offline: lasciamo il numero com'e'
