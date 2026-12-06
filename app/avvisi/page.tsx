@@ -46,7 +46,7 @@ export default function AvvisiPage() {
   async function carica() {
     const { data: u } = await supabase.auth.getUser();
     const uid = u?.user?.id;
-    const [col, posCse, posImp, prCse, prImp, sosp, docScad] = await Promise.all([
+    const [col, posCse, posImp, prCse, prImp, sosp, docScad, ritardi] = await Promise.all([
       supabase.rpc("elenco_collegamenti_cse", { p_cantiere: null }),
       supabase.rpc("pos_da_esaminare_cse"),
       supabase.rpc("pos_esiti_impresa"),
@@ -54,6 +54,7 @@ export default function AvvisiPage() {
       supabase.rpc("prescrizioni_da_vedere_impresa"),
       supabase.rpc("elenco_sospensioni", { p_cantiere: null }),
       supabase.rpc("documenti_cse_scaduti"),
+      supabase.rpc("compensi_in_ritardo"),
     ]);
     const lista: Voce[] = [];
 
@@ -202,6 +203,22 @@ export default function AvvisiPage() {
         urgente: true,
         href: `/cantieri/${x.cantiere_id}/adempimenti`,
         labelHref: "Aggiorna",
+        azioni: [],
+      })
+    );
+
+    ((ritardi.data as any[]) || []).forEach((x) =>
+      lista.push({
+        key: "ritardo-" + x.id,
+        gruppo: "Pagamento in ritardo",
+        colore: "#c0392b",
+        titolo: x.cliente,
+        dettaglio: `${x.cantiere_nome ? x.cantiere_nome + " · " : ""}${x.numero_fattura ? "Fattura " + x.numero_fattura + " · " : ""}${Number(x.importo).toLocaleString("it-IT", { style: "currency", currency: "EUR" })}`,
+        messaggio: `Scaduto il ${new Date(x.scadenza_pagamento).toLocaleDateString("it-IT")}.`,
+        messaggioColore: "#c0392b",
+        urgente: false,
+        href: "/cse/compensi",
+        labelHref: "Apri i compensi",
         azioni: [],
       })
     );
