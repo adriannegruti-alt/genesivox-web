@@ -46,13 +46,14 @@ export default function AvvisiPage() {
   async function carica() {
     const { data: u } = await supabase.auth.getUser();
     const uid = u?.user?.id;
-    const [col, posCse, posImp, prCse, prImp, sosp] = await Promise.all([
+    const [col, posCse, posImp, prCse, prImp, sosp, docScad] = await Promise.all([
       supabase.rpc("elenco_collegamenti_cse", { p_cantiere: null }),
       supabase.rpc("pos_da_esaminare_cse"),
       supabase.rpc("pos_esiti_impresa"),
       supabase.rpc("prescrizioni_da_verificare_cse"),
       supabase.rpc("prescrizioni_da_vedere_impresa"),
       supabase.rpc("elenco_sospensioni", { p_cantiere: null }),
+      supabase.rpc("documenti_cse_scaduti"),
     ]);
     const lista: Voce[] = [];
 
@@ -188,6 +189,22 @@ export default function AvvisiPage() {
         azioni: [{ testo: "Presa visione", stile: ripresa ? "vuoto" : "rosso", fn: () => esegui(() => supabase.rpc("presa_visione_sospensione", { p_id: x.id })) }],
       });
     });
+
+    ((docScad.data as any[]) || []).forEach((x) =>
+      lista.push({
+        key: "doccse-" + x.documento_id,
+        gruppo: "Documento da aggiornare",
+        colore: "#c0392b",
+        titolo: x.etichetta,
+        dettaglio: `Cantiere: ${x.cantiere_nome}`,
+        messaggio: `Revisione scaduta il ${new Date(x.prossima_revisione).toLocaleDateString("it-IT")}.`,
+        messaggioColore: "#c0392b",
+        urgente: true,
+        href: `/cantieri/${x.cantiere_id}/adempimenti`,
+        labelHref: "Aggiorna",
+        azioni: [],
+      })
+    );
 
     lista.sort((a, b) => Number(b.urgente) - Number(a.urgente));
     setVoci(lista);
