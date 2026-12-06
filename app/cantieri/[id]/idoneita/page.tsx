@@ -1,143 +1,176 @@
--- =========================================================
--- Idoneita' delle imprese: documenti richiesti per impresa, stato e semaforo
--- - Elenco = documenti del catalogo "tipi_documento" con ruolo 'impresa', per ogni impresa/subappaltatore del cantiere.
--- - Stato: mancante / da_verificare / approvato / respinto / scaduto / in_scadenza.
--- - Verifica: committente, impresa edile o responsabile lavori (pieni poteri) approvano o respingono con nota;
---   mai i propri documenti. Il POS resta verificato dal CSE/CSP (flusso gia' esistente).
--- - Le verifiche non si modificano ne' si cancellano. Un nuovo caricamento riporta il documento "da verificare".
--- - Il semaforo e' solo un'informazione: non blocca nessuno.
--- ESEGUIRE DOPO 0090. Si annulla con 0091_ANNULLA_idoneita_imprese.sql
--- =========================================================
+"use client";
 
-create table if not exists verifiche_documenti_impresa (
-  id uuid primary key default gen_random_uuid(),
-  documento_id uuid not null references documenti(id) on delete cascade,
-  cantiere_id uuid not null,
-  impresa_id uuid not null,
-  esito text not null check (esito in ('approvato','respinto')),
-  nota text,
-  verificato_da uuid not null,
-  creato_il timestamptz not null default now()
-);
-create index if not exists verifiche_documenti_impresa_idx on verifiche_documenti_impresa(documento_id, creato_il desc);
-alter table verifiche_documenti_impresa enable row level security;
-revoke all on verifiche_documenti_impresa from anon, authenticated;
+import { useEffect, useState } from "react";
+import { useParams } from "next/navigation";
+import Link from "next/link";
+import { supabase } from "@/lib/supabaseClient";
 
-create or replace function verifiche_documenti_immutabile()
-returns trigger language plpgsql as $function$
-begin
-  if tg_op = 'DELETE' then
-    if pg_trigger_depth() = 1 then raise exception 'Una verifica non si puo'' cancellare'; end if;
-    return old;
-  end if;
-  raise exception 'Una verifica non si puo'' modificare: registrane una nuova';
-end;
-$function$;
-drop trigger if exists verifiche_documenti_immutabile_trg on verifiche_documenti_impresa;
-create trigger verifiche_documenti_immutabile_trg
-before update or delete on verifiche_documenti_impresa
-for each row execute function verifiche_documenti_immutabile();
+type Riga = {
+  impresa_id: string; impresa_nome: string; tipo_id: string; tipo_nome: string; riferimento: string | null; nota_tipo: string | null;
+  richiede_scadenza: boolean; vincolante: boolean; documento_id: string | null; nome_file: string | null; storage_path: string | null;
+  data_scadenza: string | null; caricato_il: string | null; stato: string; verifica_nota: string | null; verificato_il: string | null;
+  verificato_da_nome: string | null; puo_verificare: boolean;
+};
 
-create or replace function elenco_idoneita_cantiere(p_cantiere uuid)
-returns table (
-  impresa_id uuid, impresa_nome text, tipo_id uuid, tipo_nome text, riferimento text, nota_tipo text,
-  richiede_scadenza boolean, vincolante boolean, documento_id uuid, nome_file text, storage_path text,
-  data_scadenza date, caricato_il timestamptz, stato text, verifica_nota text, verificato_il timestamptz,
-  verificato_da_nome text, puo_verificare boolean
-)
-language sql stable security definer set search_path to 'public' as $function$
-  with ctx as (
-    select (sono_cse_del_cantiere(p_cantiere) or ha_pieni_poteri_cantiere(p_cantiere) or is_admin()) as vedo_tutto,
-           (ha_pieni_poteri_cantiere(p_cantiere) or is_admin()) as posso_verificare
-  ),
-  imprese as (
-    select distinct on (cm.profilo_id) cm.profilo_id as pid, (cm.ruolo::text = 'subappaltatore') as sub
-    from cantiere_membri cm
-    where cm.cantiere_id = p_cantiere and cm.ruolo::text in ('impresa','subappaltatore') and cm.stato = 'approvato'
-    order by cm.profilo_id, (cm.ruolo::text = 'subappaltatore') desc
-  ),
-  base as (
-    select i.pid, i.sub, t.id as tid, t.nome, t.riferimento, t.nota, t.richiede_scadenza, t.obbligatorio
-    from imprese i
-    join tipi_documento t on t.ruolo = 'impresa'
-    where (select vedo_tutto from ctx) or i.pid = auth.uid()
-  )
-  select b.pid, nome_impresa_pos(p_cantiere, b.pid), b.tid, b.nome, b.riferimento, b.nota, b.richiede_scadenza,
-         (b.obbligatorio and (lower(trim(b.nome)) <> 'contratto subappalto' or b.sub)),
-         d.id, d.nome_file, d.storage_path, d.data_scadenza, d.creato_il,
-         case
-           when d.id is null then 'mancante'
-           when b.richiede_scadenza and d.data_scadenza is not null and d.data_scadenza < current_date then 'scaduto'
-           when lower(trim(b.nome)) = 'pos' then
-             case coalesce(stato_pos_documento(d.id), 'da_esaminare')
-               when 'approvato' then 'approvato' when 'approvato_osservazioni' then 'approvato'
-               when 'da_correggere' then 'respinto' else 'da_verificare' end
-           when v.esito = 'approvato' then
-             case when b.richiede_scadenza and d.data_scadenza is not null and d.data_scadenza <= current_date + 30 then 'in_scadenza' else 'approvato' end
-           when v.esito = 'respinto' then 'respinto'
-           else 'da_verificare'
-         end,
-         v.nota, v.creato_il,
-         (select coalesce(nullif(trim(p.impresa), ''), p.email) from profili p where p.id = v.verificato_da),
-         ((select posso_verificare from ctx) and b.pid <> auth.uid() and d.id is not null and lower(trim(b.nome)) <> 'pos')
-  from base b
-  left join lateral (
-    select x.* from documenti x
-    where x.cantiere_id = p_cantiere and x.profilo_id = b.pid and lower(trim(x.tipo_documento)) = lower(trim(b.nome))
-    order by x.creato_il desc limit 1
-  ) d on true
-  left join lateral (
-    select y.* from verifiche_documenti_impresa y where y.documento_id = d.id order by y.creato_il desc limit 1
-  ) v on true
-  order by 2, b.obbligatorio desc, b.nome;
-$function$;
+const card: React.CSSProperties = { background: "#fff", border: "1px solid #e5e7eb", borderRadius: 16, padding: 18, marginBottom: 14 };
+const btnPieno: React.CSSProperties = { padding: "5px 12px", background: "#1a73e8", color: "#fff", border: "none", borderRadius: 8, cursor: "pointer", fontSize: 13, textDecoration: "none", display: "inline-block" };
+const btnVuoto: React.CSSProperties = { padding: "5px 12px", background: "#fff", color: "#374151", border: "1px solid #d1d5db", borderRadius: 8, cursor: "pointer", fontSize: 13, textDecoration: "none", display: "inline-block" };
+const campo: React.CSSProperties = { padding: 8, width: "100%", boxSizing: "border-box", border: "1px solid #ccc", borderRadius: 6, fontFamily: "inherit", fontSize: 14 };
 
-create or replace function verifica_documento_impresa(p_documento uuid, p_esito text, p_nota text default null)
-returns void language plpgsql security definer set search_path to 'public' as $function$
-declare d record;
-begin
-  select * into d from documenti where id = p_documento;
-  if not found then raise exception 'Documento non trovato'; end if;
-  if not (ha_pieni_poteri_cantiere(d.cantiere_id) or is_admin()) then
-    raise exception 'Solo il committente, l''impresa edile o il responsabile lavori possono verificare i documenti';
-  end if;
-  if d.profilo_id = auth.uid() then raise exception 'Non puoi verificare un tuo documento'; end if;
-  if lower(trim(d.tipo_documento)) = 'pos' then raise exception 'Il POS lo verifica il CSE/CSP'; end if;
-  if p_esito not in ('approvato','respinto') then raise exception 'Esito non valido'; end if;
-  if p_esito = 'respinto' and coalesce(trim(p_nota), '') = '' then raise exception 'Scrivi il motivo del rifiuto'; end if;
-  insert into verifiche_documenti_impresa (documento_id, cantiere_id, impresa_id, esito, nota, verificato_da)
-  values (p_documento, d.cantiere_id, d.profilo_id, p_esito, nullif(trim(coalesce(p_nota,'')), ''), auth.uid());
-end;
-$function$;
+const STATI: Record<string, { t: string; c: string; b: string }> = {
+  mancante: { t: "Mancante", c: "#c0392b", b: "#fdecea" },
+  scaduto: { t: "Scaduto", c: "#c0392b", b: "#fdecea" },
+  respinto: { t: "Da correggere", c: "#c0392b", b: "#fdecea" },
+  da_verificare: { t: "Da verificare", c: "#b45309", b: "#fff8e1" },
+  in_scadenza: { t: "In scadenza", c: "#b45309", b: "#fff8e1" },
+  approvato: { t: "Approvato", c: "#166534", b: "#e6f6ec" },
+};
 
--- "Da fare": chi verifica vede i documenti da verificare, l'impresa vede i propri respinti e scaduti
-create or replace function idoneita_da_fare()
-returns table (cantiere_id uuid, cantiere_nome text, impresa_nome text, tipo_nome text, motivo text, nota text)
-language plpgsql stable security definer set search_path to 'public' as $function$
-declare c record;
-begin
-  for c in
-    select distinct x.cid, ca.nome as cnome
-    from (select cm.cantiere_id as cid from cantiere_membri cm where cm.profilo_id = auth.uid() and cm.stato = 'approvato'
-          union select ca2.id from cantieri ca2 where ca2.creato_da = auth.uid()) x
-    join cantieri ca on ca.id = x.cid
-  loop
-    return query
-    select c.cid, c.cnome, e.impresa_nome, e.tipo_nome,
-           case when e.puo_verificare and e.stato = 'da_verificare' then 'da_verificare' else e.stato end,
-           e.verifica_nota
-    from elenco_idoneita_cantiere(c.cid) e
-    where (e.puo_verificare and e.stato = 'da_verificare' and e.vincolante)
-       or (e.impresa_id = auth.uid() and e.vincolante and e.stato in ('respinto','scaduto'));
-  end loop;
-end;
-$function$;
+function g(d: string | null) {
+  return d ? new Date(d).toLocaleDateString("it-IT") : "—";
+}
 
-create or replace function idoneita_avvisi()
-returns table (n integer)
-language sql stable security definer set search_path to 'public' as $function$
-  select count(*)::int from idoneita_da_fare();
-$function$;
+function semaforo(righe: Riga[]): "verde" | "giallo" | "rosso" {
+  const v = righe.filter((r) => r.vincolante);
+  if (v.some((r) => ["mancante", "scaduto", "respinto"].includes(r.stato))) return "rosso";
+  if (v.some((r) => ["da_verificare", "in_scadenza"].includes(r.stato))) return "giallo";
+  return "verde";
+}
+const SEM = {
+  verde: { c: "#16a34a", t: "Tutto a posto" },
+  giallo: { c: "#d68a00", t: "Qualcosa da verificare o in scadenza" },
+  rosso: { c: "#c0392b", t: "Manca o è scaduto un documento obbligatorio" },
+};
 
-revoke all on function elenco_idoneita_cantiere(uuid), verifica_documento_impresa(uuid,text,text), idoneita_da_fare(), idoneita_avvisi() from public, anon;
-grant execute on function elenco_idoneita_cantiere(uuid), verifica_documento_impresa(uuid,text,text), idoneita_da_fare(), idoneita_avvisi() to authenticated;
+export default function IdoneitaPage() {
+  const params = useParams();
+  const cantiereId = params.id as string;
+  const [righe, setRighe] = useState<Riga[]>([]);
+  const [caricamento, setCaricamento] = useState(true);
+  const [errore, setErrore] = useState<string | null>(null);
+  const [rifiutoDi, setRifiutoDi] = useState<string | null>(null);
+  const [nota, setNota] = useState("");
+  const [mioId, setMioId] = useState<string | null>(null);
+
+  async function carica() {
+    const { data: u } = await supabase.auth.getUser();
+    setMioId(u?.user?.id || null);
+    const { data, error } = await supabase.rpc("elenco_idoneita_cantiere", { p_cantiere: cantiereId });
+    if (error) setErrore("Per usare questa pagina manca un aggiornamento del database (0091). " + error.message);
+    else setRighe((data as Riga[]) || []);
+    setCaricamento(false);
+  }
+  useEffect(() => {
+    if (cantiereId) carica();
+  }, [cantiereId]);
+
+  async function apriFile(path: string) {
+    const { data, error } = await supabase.storage.from("documenti-cantieri").createSignedUrl(path, 60);
+    if (error || !data) return setErrore(error?.message || "Impossibile aprire il file.");
+    window.open(data.signedUrl, "_blank");
+  }
+
+  async function verifica(docId: string, esito: "approvato" | "respinto") {
+    setErrore(null);
+    const { error } = await supabase.rpc("verifica_documento_impresa", { p_documento: docId, p_esito: esito, p_nota: nota });
+    if (error) return setErrore(error.message);
+    setRifiutoDi(null);
+    setNota("");
+    window.dispatchEvent(new Event("avvisi-aggiornati"));
+    carica();
+  }
+
+  if (caricamento) return <p style={{ padding: 24 }}>Caricamento...</p>;
+
+  const imprese: Record<string, Riga[]> = {};
+  righe.forEach((r) => {
+    (imprese[r.impresa_id] = imprese[r.impresa_id] || []).push(r);
+  });
+  const ids = Object.keys(imprese);
+
+  return (
+    <div style={{ padding: "32px 24px", fontFamily: "sans-serif", maxWidth: 960, margin: "0 auto" }}>
+      <h1 style={{ margin: "0 0 4px", fontSize: 28 }}>🚦 Idoneità delle imprese</h1>
+      <p style={{ color: "#6b7280", marginTop: 0 }}>
+        Per ogni impresa del cantiere, i documenti richiesti e il loro stato. Il semaforo è un&apos;indicazione: non blocca l&apos;ingresso in cantiere.
+        Il POS lo verifica il CSE/CSP; gli altri documenti li verificano il committente, l&apos;impresa edile o il responsabile lavori.
+      </p>
+      {errore && <div style={{ ...card, color: "#c0392b", background: "#fdecea", borderColor: "#f5c6c0" }}>{errore}</div>}
+      {ids.length === 0 && !errore && <div style={{ ...card, color: "#6b7280" }}>In questo cantiere non ci sono ancora imprese.</div>}
+
+      {ids.map((id) => {
+        const lista = imprese[id];
+        const sem = semaforo(lista);
+        const mostrate = lista.filter((r) => r.vincolante || r.documento_id);
+        const mie = id === mioId;
+        const mancanti = lista.filter((r) => r.vincolante && ["mancante", "scaduto", "respinto"].includes(r.stato)).length;
+        return (
+          <div key={id} style={{ ...card, borderLeft: `8px solid ${SEM[sem].c}` }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 10, flexWrap: "wrap" }}>
+              <span style={{ width: 22, height: 22, borderRadius: 999, background: SEM[sem].c, display: "inline-block" }} />
+              <div style={{ flex: 1, minWidth: 200 }}>
+                <div style={{ fontSize: 19, fontWeight: 700, color: "#1e3a5f" }}>{lista[0].impresa_nome}{mie ? " (tu)" : ""}</div>
+                <div style={{ fontSize: 13, color: SEM[sem].c, fontWeight: 600 }}>
+                  {SEM[sem].t}
+                  {mancanti > 0 ? ` · ${mancanti} da sistemare` : ""}
+                </div>
+              </div>
+            </div>
+
+            <div style={{ display: "grid", gap: 8 }}>
+              {mostrate.map((r) => {
+                const st = STATI[r.stato] || STATI.da_verificare;
+                const isPos = r.tipo_nome.trim().toLowerCase() === "pos";
+                return (
+                  <div key={r.tipo_id} style={{ border: "1px solid #eee", borderRadius: 12, padding: 10, opacity: r.vincolante ? 1 : 0.85 }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+                      <div style={{ flex: "1 1 260px" }}>
+                        <div style={{ fontWeight: 700 }}>{r.tipo_nome}{!r.vincolante ? <span style={{ fontWeight: 400, color: "#6b7280" }}> · se applicabile</span> : null}</div>
+                        {r.riferimento && <div style={{ fontSize: 12, color: "#6b7280" }}>{r.riferimento}</div>}
+                        {r.documento_id && (
+                          <div style={{ fontSize: 12, color: "#374151", marginTop: 2 }}>
+                            {r.nome_file} · caricato il {g(r.caricato_il)}
+                            {r.richiede_scadenza ? ` · scadenza ${g(r.data_scadenza)}` : ""}
+                          </div>
+                        )}
+                        {r.verifica_nota && <div style={{ fontSize: 12, color: "#6b7280" }}>&ldquo;{r.verifica_nota}&rdquo;{r.verificato_da_nome ? ` — ${r.verificato_da_nome}` : ""}</div>}
+                      </div>
+                      <span style={{ alignSelf: "flex-start", padding: "3px 10px", borderRadius: 999, fontSize: 12, fontWeight: 700, color: st.c, background: st.b }}>{st.t}</span>
+                    </div>
+
+                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
+                      {r.storage_path && !isPos && <button style={btnVuoto} onClick={() => apriFile(r.storage_path as string)}>Apri il file</button>}
+                      {isPos && r.documento_id && <Link href={`/cantieri/${cantiereId}/pos?doc=${r.documento_id}`} style={btnVuoto}>Vai al POS</Link>}
+                      {mie && (r.stato === "mancante" || r.stato === "scaduto" || r.stato === "respinto") && !isPos && (
+                        <Link href={`/cantieri/${cantiereId}/documenti/${r.tipo_id}`} style={btnPieno}>Carica il documento</Link>
+                      )}
+                      {mie && isPos && (r.stato === "mancante" || r.stato === "respinto") && (
+                        <Link href={`/cantieri/${cantiereId}/pos`} style={btnPieno}>Vai al POS</Link>
+                      )}
+                      {r.puo_verificare && r.documento_id && r.stato !== "approvato" && rifiutoDi !== r.documento_id && (
+                        <>
+                          <button style={{ ...btnVuoto, color: "#166534", borderColor: "#16a34a" }} onClick={() => verifica(r.documento_id as string, "approvato")}>Approva</button>
+                          <button style={{ ...btnVuoto, color: "#c0392b", borderColor: "#c0392b" }} onClick={() => { setRifiutoDi(r.documento_id); setNota(""); }}>Rimanda da correggere</button>
+                        </>
+                      )}
+                    </div>
+
+                    {rifiutoDi === r.documento_id && (
+                      <div style={{ marginTop: 8 }}>
+                        <input autoFocus placeholder="Cosa deve correggere l'impresa?" value={nota} onChange={(e) => setNota(e.target.value)} style={campo} />
+                        <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
+                          <button style={btnPieno} onClick={() => verifica(r.documento_id as string, "respinto")}>Conferma</button>
+                          <button style={btnVuoto} onClick={() => setRifiutoDi(null)}>Annulla</button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
