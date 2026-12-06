@@ -79,7 +79,7 @@ export default function AdempimentiPage() {
     const { data: u } = await supabase.auth.getUser();
     const uid = u?.user?.id;
     const nomePulito = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
-    const percorso = `cse/${cantiereId}/${uid}/${Date.now()}_${nomePulito}`;
+    const percorso = `${cantiereId}/${uid}/cse_${Date.now()}_${nomePulito}`;
     const { error: e1 } = await supabase.storage.from("documenti-cantieri").upload(percorso, file);
     if (e1) {
       setInvio(false);
