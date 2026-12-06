@@ -122,6 +122,7 @@ export default function CantiereLayout({ children }: { children: React.ReactNode
     ...(soloLavoratore ? [] : [{ href: `/cantieri/${cantiereId}/diario`, label: "📓 Diario di cantiere" }]),
     ...(soloLavoratore ? [] : [{ href: `/cantieri/${cantiereId}/pos`, label: "🧯 POS delle imprese" }]),
     ...(soloLavoratore ? [] : [{ href: `/cantieri/${cantiereId}/sospensioni`, label: "⛔ Sospensione lavori" }]),
+    ...(soloLavoratore ? [] : [{ href: `/cantieri/${cantiereId}/adempimenti`, label: "📋 Adempimenti CSE/CSP" }]),
     ...(soloLavoratore ? [] : [{ href: `/cantieri/${cantiereId}/report`, label: "📊 Report trimestrale" }]),
     ...(puoVedereDisegni
       ? [{ href: `/cantieri/${cantiereId}/disegni-esecuzione`, label: "📐 Disegni di esecuzione" }]
@@ -143,6 +144,7 @@ export default function CantiereLayout({ children }: { children: React.ReactNode
     { href: `/cantieri/${cantiereId}/verbali`, label: "📝 Verbali CSE/CSP" },
     { href: `/cantieri/${cantiereId}/attivita`, label: "✅ Attività e non conformità" },
     { href: `/cantieri/${cantiereId}/sospensioni`, label: "⛔ Sospensione lavori" },
+    { href: `/cantieri/${cantiereId}/adempimenti`, label: "📋 Adempimenti CSE/CSP" },
     { href: `/cantieri/${cantiereId}/report`, label: "📊 Report trimestrale" },
     ...(puoVedereDirezioneLavori
       ? [{ href: `/cantieri/${cantiereId}/direzione-lavori`, label: "🏛️ Direzione Lavori" }]
