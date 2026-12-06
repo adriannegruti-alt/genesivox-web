@@ -204,7 +204,12 @@ export default function PosCantierePage() {
                   {r.documento_id ? (
                     <div style={{ fontSize: 14, color: "#6b7280" }}>
                       {r.nome_file} · versione {r.versione} · caricato il {dataIt(r.caricato_il)}
-                      {r.data_scadenza ? ` · scadenza ${dataIt(r.data_scadenza)}` : ""}
+                      {r.data_scadenza ? (
+                        <span style={new Date(r.data_scadenza + "T23:59:59") < new Date() ? { color: "#c0392b", fontWeight: 700 } : undefined}>
+                          {" · "}scadenza {dataIt(r.data_scadenza)}
+                          {new Date(r.data_scadenza + "T23:59:59") < new Date() ? " (SCADUTO)" : ""}
+                        </span>
+                      ) : null}
                     </div>
                   ) : (
                     <div style={{ fontSize: 14, color: "#6b7280" }}>Questa impresa non ha ancora caricato il POS.</div>
@@ -213,7 +218,7 @@ export default function PosCantierePage() {
                 <span style={{ fontSize: 13, fontWeight: 600, color: st.colore, background: st.sfondo, padding: "4px 12px", borderRadius: 999 }}>{st.testo}</span>
               </div>
 
-              {r.ultima_nota && (
+              {r.ultima_nota && r.stato !== "approvato" && (
                 <div style={{ marginTop: 12, padding: 12, background: "#f9fafb", borderRadius: 10, fontSize: 14, color: "#374151" }}>
                   <div style={{ fontSize: 12, color: "#6b7280", marginBottom: 4 }}>Ultima nota</div>
                   {r.ultima_nota}
