@@ -51,6 +51,7 @@ export default function IdoneitaPage() {
   const [rifiutoDi, setRifiutoDi] = useState<string | null>(null);
   const [nota, setNota] = useState("");
   const [mioId, setMioId] = useState<string | null>(null);
+  const [evid, setEvid] = useState<{ impresa: string; tipo: string } | null>(null);
 
   async function carica() {
     const { data: u } = await supabase.auth.getUser();
@@ -63,6 +64,19 @@ export default function IdoneitaPage() {
   useEffect(() => {
     if (cantiereId) carica();
   }, [cantiereId]);
+
+  // Se si arriva da "Da fare", evidenzia l'impresa e il documento giusti
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const im = q.get("impresa");
+    const ti = q.get("tipo");
+    if (im && ti) setEvid({ impresa: im, tipo: ti });
+  }, []);
+  useEffect(() => {
+    if (!evid || caricamento) return;
+    const el = document.getElementById("riga-evidenziata");
+    if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [evid, caricamento, righe.length]);
 
   async function apriFile(path: string) {
     const { data, error } = await supabase.storage.from("documenti-cantieri").createSignedUrl(path, 60);
@@ -87,6 +101,8 @@ export default function IdoneitaPage() {
     (imprese[r.impresa_id] = imprese[r.impresa_id] || []).push(r);
   });
   const ids = Object.keys(imprese);
+  // l'impresa indicata dall'avviso va in cima
+  if (evid) ids.sort((a, b) => Number(imprese[b][0].impresa_nome === evid.impresa) - Number(imprese[a][0].impresa_nome === evid.impresa));
 
   return (
     <div style={{ padding: "32px 24px", fontFamily: "sans-serif", maxWidth: 960, margin: "0 auto" }}>
@@ -121,8 +137,9 @@ export default function IdoneitaPage() {
               {mostrate.map((r) => {
                 const st = STATI[r.stato] || STATI.da_verificare;
                 const isPos = r.tipo_nome.trim().toLowerCase() === "pos";
+                const eEvid = !!evid && lista[0].impresa_nome === evid.impresa && r.tipo_nome === evid.tipo;
                 return (
-                  <div key={r.tipo_id} style={{ border: "1px solid #eee", borderRadius: 12, padding: 10, opacity: r.vincolante ? 1 : 0.85 }}>
+                  <div key={r.tipo_id} id={eEvid ? "riga-evidenziata" : undefined} style={{ border: eEvid ? "2px solid #1a73e8" : "1px solid #eee", background: eEvid ? "#eef5ff" : undefined, borderRadius: 12, padding: 10, opacity: r.vincolante ? 1 : 0.85 }}>
                     <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
                       <div style={{ flex: "1 1 260px" }}>
                         <div style={{ fontWeight: 700 }}>{r.tipo_nome}{!r.vincolante ? <span style={{ fontWeight: 400, color: "#6b7280" }}> · se applicabile</span> : null}</div>
