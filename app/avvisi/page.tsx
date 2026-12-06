@@ -252,7 +252,7 @@ export default function AvvisiPage() {
         messaggioColore: daVerificare ? "#8a5a00" : "#c0392b",
         nota: daVerificare ? null : x.nota,
         urgente: !daVerificare,
-        href: `/cantieri/${x.cantiere_id}/idoneita`,
+        href: `/cantieri/${x.cantiere_id}/idoneita?impresa=${encodeURIComponent(x.impresa_nome)}&tipo=${encodeURIComponent(x.tipo_nome)}`,
         labelHref: daVerificare ? "Verifica" : "Sistema",
         azioni: [],
       });
