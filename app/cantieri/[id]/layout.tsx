@@ -121,6 +121,7 @@ export default function CantiereLayout({ children }: { children: React.ReactNode
     ...(soloLavoratore ? [] : [{ href: `/cantieri/${cantiereId}/attivita`, label: "✅ Attività e non conformità" }]),
     ...(soloLavoratore ? [] : [{ href: `/cantieri/${cantiereId}/diario`, label: "📓 Diario di cantiere" }]),
     ...(soloLavoratore ? [] : [{ href: `/cantieri/${cantiereId}/pos`, label: "🧯 POS delle imprese" }]),
+    ...(soloLavoratore ? [] : [{ href: `/cantieri/${cantiereId}/idoneita`, label: "🚦 Idoneità imprese" }]),
     ...(soloLavoratore ? [] : [{ href: `/cantieri/${cantiereId}/sospensioni`, label: "⛔ Sospensione lavori" }]),
     ...(soloLavoratore ? [] : [{ href: `/cantieri/${cantiereId}/adempimenti`, label: "📋 Adempimenti CSE/CSP" }]),
     ...(soloLavoratore ? [] : [{ href: `/cantieri/${cantiereId}/report`, label: "📊 Report trimestrale" }]),
@@ -141,6 +142,7 @@ export default function CantiereLayout({ children }: { children: React.ReactNode
   const vociCse = [
     { href: `/cantieri/${cantiereId}`, label: "🏗️ Panoramica", esatto: true },
     { href: `/cantieri/${cantiereId}/pos`, label: "🧯 POS delle imprese" },
+    { href: `/cantieri/${cantiereId}/idoneita`, label: "🚦 Idoneità imprese" },
     { href: `/cantieri/${cantiereId}/verbali`, label: "📝 Verbali CSE/CSP" },
     { href: `/cantieri/${cantiereId}/attivita`, label: "✅ Attività e non conformità" },
     { href: `/cantieri/${cantiereId}/sospensioni`, label: "⛔ Sospensione lavori" },
