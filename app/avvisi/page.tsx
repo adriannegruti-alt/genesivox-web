@@ -46,7 +46,7 @@ export default function AvvisiPage() {
   async function carica() {
     const { data: u } = await supabase.auth.getUser();
     const uid = u?.user?.id;
-    const [col, posCse, posImp, prCse, prImp, sosp, docScad, ritardi, daFatt] = await Promise.all([
+    const [col, posCse, posImp, prCse, prImp, sosp, docScad, ritardi, daFatt, idon] = await Promise.all([
       supabase.rpc("elenco_collegamenti_cse", { p_cantiere: null }),
       supabase.rpc("pos_da_esaminare_cse"),
       supabase.rpc("pos_esiti_impresa"),
@@ -56,6 +56,7 @@ export default function AvvisiPage() {
       supabase.rpc("documenti_cse_scaduti"),
       supabase.rpc("compensi_in_ritardo"),
       supabase.rpc("genesivox_da_fatturare"),
+      supabase.rpc("idoneita_da_fare"),
     ]);
     const lista: Voce[] = [];
 
@@ -238,6 +239,24 @@ export default function AvvisiPage() {
         azioni: [],
       })
     );
+
+    ((idon.data as any[]) || []).forEach((x, i) => {
+      const daVerificare = x.motivo === "da_verificare";
+      lista.push({
+        key: "idon-" + i + "-" + x.cantiere_id + x.tipo_nome + x.impresa_nome,
+        gruppo: daVerificare ? "Documento da verificare" : "Documento dell'impresa da sistemare",
+        colore: daVerificare ? "#d68a00" : "#c0392b",
+        titolo: x.tipo_nome,
+        dettaglio: `${x.impresa_nome} · Cantiere: ${x.cantiere_nome}`,
+        messaggio: daVerificare ? "Caricato: controllalo e approvalo o rimandalo." : x.motivo === "scaduto" ? "Il documento è scaduto: caricane uno nuovo." : "Rimandato da correggere: caricane uno nuovo.",
+        messaggioColore: daVerificare ? "#8a5a00" : "#c0392b",
+        nota: daVerificare ? null : x.nota,
+        urgente: !daVerificare,
+        href: `/cantieri/${x.cantiere_id}/idoneita`,
+        labelHref: daVerificare ? "Verifica" : "Sistema",
+        azioni: [],
+      });
+    });
 
     lista.sort((a, b) => Number(b.urgente) - Number(a.urgente));
     setVoci(lista);
