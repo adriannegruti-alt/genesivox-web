@@ -46,7 +46,7 @@ export default function AvvisiPage() {
   async function carica() {
     const { data: u } = await supabase.auth.getUser();
     const uid = u?.user?.id;
-    const [col, posCse, posImp, prCse, prImp, sosp, docScad, ritardi] = await Promise.all([
+    const [col, posCse, posImp, prCse, prImp, sosp, docScad, ritardi, daFatt] = await Promise.all([
       supabase.rpc("elenco_collegamenti_cse", { p_cantiere: null }),
       supabase.rpc("pos_da_esaminare_cse"),
       supabase.rpc("pos_esiti_impresa"),
@@ -55,6 +55,7 @@ export default function AvvisiPage() {
       supabase.rpc("elenco_sospensioni", { p_cantiere: null }),
       supabase.rpc("documenti_cse_scaduti"),
       supabase.rpc("compensi_in_ritardo"),
+      supabase.rpc("genesivox_da_fatturare"),
     ]);
     const lista: Voce[] = [];
 
@@ -219,6 +220,21 @@ export default function AvvisiPage() {
         urgente: false,
         href: "/cse/compensi",
         labelHref: "Apri i compensi",
+        azioni: [],
+      })
+    );
+
+    ((daFatt.data as any[]) || []).forEach((x) =>
+      lista.push({
+        key: "gvx-" + x.anno + "-" + x.trimestre,
+        gruppo: "Da fatturare a GENESIVOX",
+        colore: "#d68a00",
+        titolo: `Trimestre ${x.trimestre} del ${x.anno}`,
+        dettaglio: `Quota maturata: ${Number(x.importo).toLocaleString("it-IT", { style: "currency", currency: "EUR" })}`,
+        messaggio: "Il trimestre è finito: emetti la fattura a GENESIVOX e registrala.",
+        urgente: false,
+        href: "/cse/compensi-genesivox",
+        labelHref: "Apri i compensi GENESIVOX",
         azioni: [],
       })
     );
