@@ -26,6 +26,18 @@ function g(d: string | null) {
 }
 
 export default function CompensiGenesivoxPage() {
+  const [vietato, setVietato] = useState(false);
+  useEffect(() => {
+    async function controlla() {
+      const { data: u } = await supabase.auth.getUser();
+      const uid = u?.user?.id;
+      if (!uid) return setVietato(true);
+      const { data: p } = await supabase.from("profili").select("ruolo").eq("id", uid).maybeSingle();
+      const r = (p as any)?.ruolo;
+      if (r !== "coordinatore" && r !== "admin") setVietato(true);
+    }
+    controlla();
+  }, []);
   const [righe, setRighe] = useState<Trim[]>([]);
   const [errore, setErrore] = useState<string | null>(null);
   const [caricamento, setCaricamento] = useState(true);
@@ -85,6 +97,14 @@ export default function CompensiGenesivoxPage() {
     window.dispatchEvent(new Event("avvisi-aggiornati"));
     carica();
   }
+
+    if (vietato)
+    return (
+      <div style={{ padding: 32, fontFamily: "sans-serif", maxWidth: 600, margin: "0 auto" }}>
+        <h2>Pagina riservata</h2>
+        <p style={{ color: "#6b7280" }}>Questa sezione è disponibile solo per gli account CSE/CSP.</p>
+      </div>
+    );
 
   if (caricamento) return <p style={{ padding: 24 }}>Caricamento...</p>;
 
