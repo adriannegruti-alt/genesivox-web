@@ -8,7 +8,9 @@ type Riga = {
   id: string; cantiere_id: string | null; cantiere_nome: string | null; cliente: string; importo: number; data_fattura: string;
   numero_fattura: string | null; note: string | null; annullato: boolean; annullato_il: string | null; annullato_motivo: string | null; creato_il: string;
   scadenza_pagamento: string | null; incassato_il: string | null;
+  pagato: number; scadenza_concordata: string | null; ultimo_pagamento: string | null;
 };
+type Pag = { id: string; importo: number; data_pagamento: string; nota: string | null; annullato: boolean; annullato_motivo: string | null };
 type Cant = { id: string; nome: string };
 
 const card: React.CSSProperties = { background: "#fff", border: "1px solid #e5e7eb", borderRadius: 16, padding: 18 };
@@ -22,11 +24,25 @@ const TRIM = ["Gen – Mar", "Apr – Giu", "Lug – Set", "Ott – Dic"];
 function euro(n: number) {
   return Number(n).toLocaleString("it-IT", { style: "currency", currency: "EUR" });
 }
-function stato(r: Riga): "annullato" | "incassato" | "ritardo" | "da_incassare" {
+function scadEff(r: Riga): string | null {
+  return r.scadenza_concordata || r.scadenza_pagamento;
+}
+function residuo(r: Riga): number {
+  return r.annullato || r.incassato_il ? 0 : Math.max(0, Number(r.importo) - Number(r.pagato || 0));
+}
+function stato(r: Riga): "annullato" | "incassato" | "ritardo" | "parziale" | "da_incassare" {
   if (r.annullato) return "annullato";
   if (r.incassato_il) return "incassato";
-  if (r.scadenza_pagamento && new Date(r.scadenza_pagamento + "T23:59:59") < new Date()) return "ritardo";
+  const s = scadEff(r);
+  if (s && new Date(s + "T23:59:59") < new Date()) return "ritardo";
+  if (Number(r.pagato) > 0) return "parziale";
   return "da_incassare";
+}
+function giorniRitardo(r: Riga): number {
+  // giorni di ritardo del pagamento finale rispetto alla scadenza della fattura
+  if (!r.incassato_il || !r.scadenza_pagamento) return 0;
+  const d = Math.round((new Date(r.incassato_il).getTime() - new Date(r.scadenza_pagamento).getTime()) / 86400000);
+  return d > 0 ? d : 0;
 }
 function giorni(d: string) {
   return new Date(d).toLocaleDateString("it-IT");
@@ -49,6 +65,14 @@ export default function CompensiPage() {
   const [scadenza, setScadenza] = useState("");
   const [incassaDi, setIncassaDi] = useState<string | null>(null);
   const [dataIncasso, setDataIncasso] = useState(new Date().toISOString().slice(0, 10));
+  const [impPag, setImpPag] = useState("");
+  const [notaPag, setNotaPag] = useState("");
+  const [proDi, setProDi] = useState<string | null>(null);
+  const [dataPro, setDataPro] = useState("");
+  const [pagDi, setPagDi] = useState<string | null>(null);
+  const [pagamenti, setPagamenti] = useState<Pag[]>([]);
+  const [annPag, setAnnPag] = useState<string | null>(null);
+  const [motPag, setMotPag] = useState("");
   const [cantieri, setCantieri] = useState<Cant[]>([]);
   const [errore, setErrore] = useState<string | null>(null);
   const [caricamento, setCaricamento] = useState(true);
@@ -67,7 +91,7 @@ export default function CompensiPage() {
   async function carica() {
     const p = periodo(anno, trim);
     const { data, error } = await supabase.rpc("elenco_compensi_cse", { p_da: p.da, p_a: p.a });
-    if (error) setErrore("Per usare il registro manca un aggiornamento del database (0085). " + error.message);
+    if (error) setErrore("Per usare il registro manca un aggiornamento del database (0088). " + error.message);
     else setRighe((data as Riga[]) || []);
     const { data: ap } = await supabase.rpc("elenco_compensi_cse", { p_da: p.da, p_a: p.a, p_solo_aperti: true });
     setAperti((ap as Riga[]) || []);
@@ -106,11 +130,42 @@ export default function CompensiPage() {
 
   async function incassa(id: string) {
     setErrore(null);
-    const { error } = await supabase.rpc("segna_incassato_cse", { p_id: id, p_data: dataIncasso });
+    const val = Number(impPag.replace(",", "."));
+    if (!val || val <= 0) return setErrore("Scrivi quanto ti ha pagato.");
+    const { error } = await supabase.rpc("registra_pagamento_compenso_cse", { p_compenso: id, p_importo: val, p_data: dataIncasso, p_nota: notaPag });
     if (error) return setErrore(error.message);
-    setIncassaDi(null);
+    setIncassaDi(null); setNotaPag("");
+    window.dispatchEvent(new Event("avvisi-aggiornati"));
+    await carica();
+    if (pagDi === id) apriPagamenti(id, true);
+  }
+
+  async function proroga(id: string) {
+    setErrore(null);
+    if (!dataPro) return setErrore("Scegli la nuova scadenza.");
+    const { error } = await supabase.rpc("proroga_compenso_cse", { p_id: id, p_data: dataPro });
+    if (error) return setErrore(error.message);
+    setProDi(null);
     window.dispatchEvent(new Event("avvisi-aggiornati"));
     carica();
+  }
+
+  async function apriPagamenti(id: string, forza = false) {
+    if (pagDi === id && !forza) return setPagDi(null);
+    const { data, error } = await supabase.rpc("elenco_pagamenti_compenso_cse", { p_compenso: id });
+    if (error) return setErrore(error.message);
+    setPagamenti((data as Pag[]) || []);
+    setPagDi(id);
+  }
+
+  async function annullaPagamento(pid: string, cid: string) {
+    setErrore(null);
+    const { error } = await supabase.rpc("annulla_pagamento_compenso_cse", { p_id: pid, p_motivo: motPag });
+    if (error) return setErrore(error.message);
+    setAnnPag(null); setMotPag("");
+    window.dispatchEvent(new Event("avvisi-aggiornati"));
+    await carica();
+    apriPagamenti(cid, true);
   }
 
   async function annulla(id: string) {
@@ -124,25 +179,26 @@ export default function CompensiPage() {
 
   const valide = righe.filter((r) => !r.annullato);
   const totale = valide.reduce((s, r) => s + Number(r.importo), 0);
-  const incassatoTrim = valide.filter((r) => r.incassato_il).reduce((s, r) => s + Number(r.importo), 0);
-  const daIncassare = aperti.reduce((s, r) => s + Number(r.importo), 0);
+  const incassatoTrim = valide.reduce((s, r) => s + (r.incassato_il ? Number(r.importo) : Number(r.pagato || 0)), 0);
+  const daIncassare = aperti.reduce((s, r) => s + residuo(r), 0);
   const inRitardo = aperti.filter((r) => stato(r) === "ritardo");
   const trenta = new Date();
   trenta.setDate(trenta.getDate() + 30);
-  const inScadenza = aperti.filter((r) => stato(r) === "da_incassare" && r.scadenza_pagamento && new Date(r.scadenza_pagamento + "T00:00:00") <= trenta);
-  const somma = (l: Riga[]) => l.reduce((s, r) => s + Number(r.importo), 0);
+  const inScadenza = aperti.filter((r) => { const s = stato(r); const e = scadEff(r); return (s === "da_incassare" || s === "parziale") && e && new Date(e + "T00:00:00") <= trenta; });
+  const somma = (l: Riga[]) => l.reduce((s, r) => s + residuo(r), 0);
 
   function scaricaCsv() {
     const esc = (v: any) => `"${String(v ?? "").replace(/"/g, '""')}"`;
     const lista = vista === "aperti" ? aperti : righe;
-    const righeCsv = [["Data fattura", "Numero", "Cliente", "Cantiere", "Importo", "Scadenza pagamento", "Stato", "Incassato il", "Note"].map(esc).join(";")];
+    const righeCsv = [["Data fattura", "Numero", "Cliente", "Cantiere", "Importo", "Pagato", "Resta da incassare", "Scadenza pagamento", "Scadenza concordata", "Stato", "Incassato il", "Note"].map(esc).join(";")];
     lista.forEach((r) => {
       const s = stato(r);
-      const et = s === "annullato" ? `ANNULLATO: ${r.annullato_motivo || ""}` : s === "incassato" ? "Incassato" : s === "ritardo" ? "In ritardo" : "Da incassare";
+      const et = s === "annullato" ? `ANNULLATO: ${r.annullato_motivo || ""}` : s === "incassato" ? (giorniRitardo(r) > 0 ? `Incassato in ritardo di ${giorniRitardo(r)} giorni` : "Incassato") : s === "ritardo" ? "In ritardo" : s === "parziale" ? "Pagato in parte" : "Da incassare";
       righeCsv.push(
         [
           giorni(r.data_fattura), r.numero_fattura, r.cliente, r.cantiere_nome, Number(r.importo).toFixed(2).replace(".", ","),
-          r.scadenza_pagamento ? giorni(r.scadenza_pagamento) : "", et, r.incassato_il ? giorni(r.incassato_il) : "", r.note,
+          (r.incassato_il ? Number(r.importo) : Number(r.pagato || 0)).toFixed(2).replace(".", ","), residuo(r).toFixed(2).replace(".", ","),
+          r.scadenza_pagamento ? giorni(r.scadenza_pagamento) : "", r.scadenza_concordata ? giorni(r.scadenza_concordata) : "", et, r.incassato_il ? giorni(r.incassato_il) : "", r.note,
         ].map(esc).join(";")
       );
     });
@@ -159,6 +215,7 @@ export default function CompensiPage() {
     incassato: { t: "Incassato", c: "#166534", b: "#e6f6ec" },
     ritardo: { t: "In ritardo", c: "#c0392b", b: "#fdecea" },
     da_incassare: { t: "Da incassare", c: "#1d4ed8", b: "#e8f0fe" },
+    parziale: { t: "Pagato in parte", c: "#b45309", b: "#fff8e1" },
     annullato: { t: "Annullato", c: "#6b7280", b: "#f3f4f6" },
   };
 
@@ -167,11 +224,22 @@ export default function CompensiPage() {
     if (s === "annullato") return <span style={{ color: "#c0392b" }}>Annullato: {r.annullato_motivo}</span>;
     if (incassaDi === r.id)
       return (
+        <div style={{ minWidth: 200 }}>
+          <div style={{ fontSize: 12, marginBottom: 4 }}>Resta da incassare: <b>{euro(residuo(r))}</b></div>
+          <input placeholder="Importo ricevuto €" value={impPag} onChange={(e) => setImpPag(e.target.value)} style={{ ...campo, marginBottom: 4 }} inputMode="decimal" />
+          <label style={{ fontSize: 12 }}>Data del pagamento <input type="date" value={dataIncasso} onChange={(e) => setDataIncasso(e.target.value)} style={{ padding: 3 }} /></label>
+          <input placeholder="Nota (facoltativa)" value={notaPag} onChange={(e) => setNotaPag(e.target.value)} style={{ ...campo, margin: "4px 0" }} />
+          <button style={{ ...btnPieno, padding: "3px 10px" }} onClick={() => incassa(r.id)}>Registra</button>{" "}
+          <button style={{ ...btnVuoto, padding: "3px 10px" }} onClick={() => setIncassaDi(null)}>Indietro</button>
+        </div>
+      );
+    if (proDi === r.id)
+      return (
         <div>
-          <label style={{ fontSize: 12 }}>Incassato il <input type="date" value={dataIncasso} onChange={(e) => setDataIncasso(e.target.value)} style={{ padding: 3 }} /></label>
+          <label style={{ fontSize: 12 }}>Nuova scadenza concordata <input type="date" value={dataPro} onChange={(e) => setDataPro(e.target.value)} style={{ padding: 3 }} /></label>
           <div style={{ marginTop: 4 }}>
-            <button style={{ ...btnPieno, padding: "3px 10px" }} onClick={() => incassa(r.id)}>Conferma</button>{" "}
-            <button style={{ ...btnVuoto, padding: "3px 10px" }} onClick={() => setIncassaDi(null)}>Indietro</button>
+            <button style={{ ...btnPieno, padding: "3px 10px" }} onClick={() => proroga(r.id)}>Salva</button>{" "}
+            <button style={{ ...btnVuoto, padding: "3px 10px" }} onClick={() => setProDi(null)}>Indietro</button>
           </div>
         </div>
       );
@@ -185,8 +253,45 @@ export default function CompensiPage() {
       );
     return (
       <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
-        {s !== "incassato" && <button style={{ ...btnVuoto, padding: "3px 10px", color: "#166534", borderColor: "#16a34a" }} onClick={() => { setIncassaDi(r.id); setAnnullaDi(null); }}>Segna incassato</button>}
-        <button style={{ ...btnVuoto, padding: "3px 10px" }} onClick={() => { setAnnullaDi(r.id); setIncassaDi(null); setMotivo(""); }}>Annulla</button>
+        {s !== "incassato" && (
+          <button style={{ ...btnVuoto, padding: "3px 10px", color: "#166534", borderColor: "#16a34a" }} onClick={() => { setIncassaDi(r.id); setImpPag(String(residuo(r)).replace(".", ",")); setDataIncasso(new Date().toISOString().slice(0, 10)); setProDi(null); setAnnullaDi(null); }}>
+            Registra un pagamento
+          </button>
+        )}
+        {s !== "incassato" && (
+          <button style={{ ...btnVuoto, padding: "3px 10px" }} onClick={() => { setProDi(r.id); setDataPro(scadEff(r) || ""); setIncassaDi(null); setAnnullaDi(null); }}>Nuova scadenza</button>
+        )}
+        {(Number(r.pagato) > 0 || r.incassato_il) && (
+          <button style={{ ...btnVuoto, padding: "3px 10px" }} onClick={() => apriPagamenti(r.id)}>{pagDi === r.id ? "Chiudi i pagamenti" : "Pagamenti"}</button>
+        )}
+        <button style={{ ...btnVuoto, padding: "3px 10px" }} onClick={() => { setAnnullaDi(r.id); setIncassaDi(null); setProDi(null); setMotivo(""); }}>Annulla fattura</button>
+      </div>
+    );
+  }
+
+  function elencoPagamenti(r: Riga) {
+    return (
+      <div style={{ background: "#f9fafb", borderRadius: 8, padding: 8, marginTop: 6 }}>
+        {pagamenti.length === 0 && <div style={{ fontSize: 12, color: "#6b7280" }}>Nessun pagamento.</div>}
+        {pagamenti.map((p) => {
+          const rit = r.scadenza_pagamento ? Math.round((new Date(p.data_pagamento).getTime() - new Date(r.scadenza_pagamento).getTime()) / 86400000) : 0;
+          return (
+            <div key={p.id} style={{ fontSize: 12, padding: "3px 0", opacity: p.annullato ? 0.5 : 1, textDecoration: p.annullato ? "line-through" : "none" }}>
+              {giorni(p.data_pagamento)} · <b>{euro(p.importo)}</b>
+              {rit > 0 && !p.annullato ? <span style={{ color: "#c0392b" }}> · in ritardo di {rit} giorni</span> : null}
+              {p.nota ? ` · ${p.nota}` : ""}
+              {p.annullato ? ` · annullato: ${p.annullato_motivo}` : ""}
+              {!p.annullato && annPag !== p.id && <button style={{ ...btnVuoto, padding: "1px 8px", marginLeft: 6, textDecoration: "none" }} onClick={() => { setAnnPag(p.id); setMotPag(""); }}>Annulla pagamento</button>}
+              {annPag === p.id && (
+                <span style={{ textDecoration: "none" }}>
+                  {" "}<input placeholder="Motivo" value={motPag} onChange={(e) => setMotPag(e.target.value)} style={{ padding: 3 }} />{" "}
+                  <button style={{ ...btnVuoto, padding: "1px 8px" }} onClick={() => annullaPagamento(p.id, r.id)}>Conferma</button>{" "}
+                  <button style={{ ...btnVuoto, padding: "1px 8px" }} onClick={() => setAnnPag(null)}>Indietro</button>
+                </span>
+              )}
+            </div>
+          );
+        })}
       </div>
     );
   }
@@ -214,13 +319,19 @@ export default function CompensiPage() {
                 <td style={td}>{r.numero_fattura || "—"}<div style={{ color: "#6b7280" }}>{giorni(r.data_fattura)}</div></td>
                 {mostraCliente && <td style={td}>{r.cliente}{r.note ? <div style={{ color: "#6b7280" }}>{r.note}</div> : null}</td>}
                 <td style={td}>{r.cantiere_nome || "—"}</td>
-                <td style={{ ...td, color: s === "ritardo" ? "#c0392b" : undefined, fontWeight: s === "ritardo" ? 700 : 400 }}>{r.scadenza_pagamento ? giorni(r.scadenza_pagamento) : "—"}</td>
+                <td style={{ ...td, color: s === "ritardo" ? "#c0392b" : undefined, fontWeight: s === "ritardo" ? 700 : 400 }}>
+                  {scadEff(r) ? giorni(scadEff(r) as string) : "—"}
+                  {r.scadenza_concordata && r.scadenza_pagamento ? <div style={{ color: "#6b7280", fontWeight: 400 }}>concordata (era {giorni(r.scadenza_pagamento)})</div> : null}
+                </td>
                 <td style={td}>
                   <span style={{ padding: "2px 8px", borderRadius: 999, fontSize: 12, fontWeight: 700, color: k.c, background: k.b }}>{k.t}</span>
-                  {r.incassato_il && <div style={{ color: "#166534" }}>il {giorni(r.incassato_il)}</div>}
+                  {r.incassato_il && <div style={{ color: "#166534" }}>il {giorni(r.incassato_il)}{giorniRitardo(r) > 0 ? <span style={{ color: "#c0392b" }}> (in ritardo di {giorniRitardo(r)} giorni)</span> : null}</div>}
                 </td>
-                <td style={{ ...td, textAlign: "right", textDecoration: s === "annullato" ? "line-through" : "none" }}>{euro(r.importo)}</td>
-                <td style={td}>{azioni(r)}</td>
+                <td style={{ ...td, textAlign: "right", textDecoration: s === "annullato" ? "line-through" : "none" }}>
+                  {euro(r.importo)}
+                  {s !== "annullato" && Number(r.pagato) > 0 && !r.incassato_il ? <div style={{ color: "#b45309", fontSize: 12, textDecoration: "none" }}>pagato {euro(r.pagato)}<br />resta {euro(residuo(r))}</div> : null}
+                </td>
+                <td style={td}>{azioni(r)}{pagDi === r.id ? elencoPagamenti(r) : null}</td>
               </tr>
             );
           })}
@@ -237,8 +348,8 @@ export default function CompensiPage() {
     });
     return Object.keys(m).sort().map((k) => {
       const l = m[k];
-      const tot = somma(l);
-      const inc = somma(l.filter((r) => r.incassato_il));
+      const tot = l.reduce((s, r) => s + Number(r.importo), 0);
+      const inc = tot - somma(l);
       return (
         <div key={k} style={{ ...card, marginBottom: 12, overflowX: "auto" }}>
           <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8, marginBottom: 8 }}>
