@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import Link from "next/link";
 import { supabase } from "@/lib/supabaseClient";
 import { comprimiImmagine, verificaAntivirus, validaFile, ACCEPT_INPUT_FILE } from "@/lib/caricamentoFile";
+import { messaggioCaricamento } from "@/lib/erroriCaricamento";
 
 type Documento = {
   id: string;
@@ -132,7 +133,7 @@ export default function DettaglioTipoDocumentoMembroPage() {
 
     const { error: uploadErr } = await supabase.storage.from("documenti-cantieri").upload(percorso, fileDaCaricare);
     if (uploadErr) {
-      setErrore(uploadErr.message);
+      setErrore(messaggioCaricamento(uploadErr.message));
       setUploadInCorso(false);
       return;
     }
