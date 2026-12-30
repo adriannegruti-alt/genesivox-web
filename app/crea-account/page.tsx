@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
+import { VERSIONE_TERMINI, VERSIONE_PRIVACY } from "@/lib/versioniTesti";
 
 const TIPI_ACCOUNT = [
   { value: "committente", label: "Committente", descrizione: "Chi commissiona i lavori e investe nel progetto." },
@@ -127,6 +128,8 @@ export default function CreaAccountPage() {
       cellulare: form.cellulare || null,
       consenso_privacy: consensoPrivacy,
       consenso_altro: consensoAltro && consensoClausole,
+      versione_termini: VERSIONE_TERMINI,
+      versione_privacy: VERSIONE_PRIVACY,
       tipo_account: isProfessionista ? null : tipoAccount,
       ruolo_richiesto: isProfessionista ? ruoloProfessionista : null,
     });
