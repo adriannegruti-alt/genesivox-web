@@ -8,6 +8,7 @@ import { supabase } from "@/lib/supabaseClient";
 import { comprimiImmagine, verificaAntivirus, validaFile } from "@/lib/caricamentoFile";
 import { salvaFileOffline, leggiFileOffline } from "@/lib/cacheOffline";
 import VisualizzatorePdf from "@/components/VisualizzatorePdf";
+import { messaggioCaricamento } from "@/lib/erroriCaricamento";
 
 // Per questa area accettiamo solo PDF o immagini (le immagini vengono
 // convertite in PDF automaticamente prima del caricamento).
@@ -234,7 +235,7 @@ export default function DisegniEsecuzionePage() {
     const percorso = `${cantiereId}/${gruppoId}/1_${Date.now()}_${finale.name}`;
 
     const { error: uploadErr } = await supabase.storage.from("disegni-esecuzione").upload(percorso, finale);
-    if (uploadErr) { setErrore(uploadErr.message); setUploadInCorso(false); return; }
+    if (uploadErr) { setErrore(messaggioCaricamento(uploadErr.message)); setUploadInCorso(false); return; }
 
     const { error: dbErr } = await supabase.from("disegni_esecuzione").insert({
       cantiere_id: cantiereId,
@@ -269,7 +270,7 @@ export default function DisegniEsecuzionePage() {
     const percorso = `${cantiereId}/${gruppo.gruppo_id}/${nuovaVersione}_${Date.now()}_${finale.name}`;
 
     const { error: uploadErr } = await supabase.storage.from("disegni-esecuzione").upload(percorso, finale);
-    if (uploadErr) { setErrore(uploadErr.message); setUploadInCorso(false); return; }
+    if (uploadErr) { setErrore(messaggioCaricamento(uploadErr.message)); setUploadInCorso(false); return; }
 
     // Toglie il flag "ultima versione" da quella precedente...
     const { error: aggiornaErr } = await supabase
