@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import { supabase } from "@/lib/supabaseClient";
+import { messaggioCaricamento } from "@/lib/erroriCaricamento";
 
 type Documento = {
   id: string;
@@ -248,7 +249,7 @@ export default function DocumentiLavoratorePage() {
         .upload(nuovoPercorso, file, { contentType: file.type || undefined });
       if (erroreUpload) {
         setSalvataggio(false);
-        setErrore(erroreUpload.message);
+        setErrore(messaggioCaricamento(erroreUpload.message));
         return;
       }
     }
