@@ -16,6 +16,10 @@ const btnVuoto: React.CSSProperties = { padding: "6px 14px", background: "#fff",
 const campo: React.CSSProperties = { padding: 8, width: "100%", boxSizing: "border-box", border: "1px solid #ccc", borderRadius: 6, fontFamily: "inherit", fontSize: 14 };
 const th: React.CSSProperties = { textAlign: "left", padding: "6px 8px", borderBottom: "2px solid #d1d5db", fontSize: 13 };
 const td: React.CSSProperties = { padding: "6px 8px", borderBottom: "1px solid #eee", fontSize: 13 };
+function scadenzaPagamento(anno: number, trim: number) {
+  // fine del mese successivo al trimestre
+  return new Date(anno, trim * 3 + 1, 0).toLocaleDateString("it-IT", { day: "numeric", month: "long", year: "numeric" });
+}
 const MESI = ["Gen – Mar", "Apr – Giu", "Lug – Set", "Ott – Dic"];
 
 function euro(n: number) {
@@ -111,7 +115,6 @@ export default function CompensiGenesivoxPage() {
   const corrente = righe.find((r) => r.stato === "in_corso");
   const daFatt = righe.filter((r) => r.stato === "da_fatturare" && r.importo > 0);
   const totFatturato = righe.filter((r) => r.stato === "fatturato").reduce((s, r) => s + Number(r.importo), 0);
-  const pct = righe[0]?.percentuale ?? 40;
   const selTrim = righe.find((r) => chiave(r) === sel);
 
   return (
@@ -119,7 +122,7 @@ export default function CompensiGenesivoxPage() {
       <Link href="/cse" style={{ color: "#1a73e8", textDecoration: "none", fontSize: 14 }}>← Il tuo pannello</Link>
       <h1 style={{ margin: "8px 0 4px", fontSize: 28 }}>🧾 Compensi GENESIVOX</h1>
       <p style={{ color: "#6b7280", marginTop: 0 }}>
-        GENESIVOX ti riconosce il <b>{pct}%</b> di ciò che paga ogni cliente che hai portato, per la consulenza che gli dai. Durante la prova il cliente vale 0 €: il conteggio parte quando passa a pagante.
+        GENESIVOX ti riconosce un <b>compenso fisso per ogni tuo cliente diretto, in base al piano di abbonamento</b> (START 20 €, PRO 60 €, ENTERPRISE 200 € al mese; la metà se il cliente ha l&apos;offerta 50%; IVA esclusa), per la consulenza che gli dai. Conta solo per i mesi in cui il cliente ha pagato e finché l&apos;abbonamento resta attivo. Durante la prova il cliente vale 0 €. Il pagamento avviene entro la fine del mese successivo al trimestre.
         Ogni trimestre, a trimestre finito, registri qui la fattura che emetti a GENESIVOX. Un trimestre fatturato resta nello storico e non si modifica.
       </p>
       {errore && <div style={{ ...card, marginBottom: 12, color: "#c0392b", background: "#fdecea", borderColor: "#f5c6c0" }}>{errore}</div>}
@@ -185,7 +188,7 @@ export default function CompensiGenesivoxPage() {
                     <div style={{ background: "#e6f6ec", borderRadius: 10, padding: 10 }}>
                       <div style={{ fontSize: 11, color: "#166534" }}>TUA CONSULENZA</div>
                       <div style={{ fontSize: 18, fontWeight: 700, color: "#166534" }}>{euro(d.quota)}</div>
-                      <div style={{ fontSize: 11, color: "#166534" }}>{pct}% del piano</div>
+                      <div style={{ fontSize: 11, color: "#166534" }}>{d.mesi > 0 ? euro(d.quota / d.mesi) : euro(0)} al mese × {d.mesi}</div>
                     </div>
                   </div>
                 </div>
@@ -194,7 +197,7 @@ export default function CompensiGenesivoxPage() {
           )}
           {selTrim.stato === "da_fatturare" && selTrim.importo > 0 && (
             <div style={{ marginTop: 12, fontSize: 13, color: "#b45309" }}>
-              Il trimestre è finito: fattura <b>{euro(selTrim.importo)}</b> a GENESIVOX e registralo qui sotto con <b>Ho fatturato a GENESIVOX</b>.
+              Il trimestre è finito: fattura <b>{euro(selTrim.importo)}</b> a GENESIVOX e registralo qui sotto con <b>Ho fatturato a GENESIVOX</b>. GENESIVOX paga entro il <b>{scadenzaPagamento(selTrim.anno, selTrim.trimestre)}</b>.
             </div>
           )}
         </div>
