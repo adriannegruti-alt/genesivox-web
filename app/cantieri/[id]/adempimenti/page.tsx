@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
+import { messaggioCaricamento } from "@/lib/erroriCaricamento";
 
 type Riga = {
   documento_id: string | null; tipo: string; etichetta: string; riferimento: string; versione: number | null; versione_id: string | null;
@@ -83,7 +84,7 @@ export default function AdempimentiPage() {
     const { error: e1 } = await supabase.storage.from("documenti-cantieri").upload(percorso, file);
     if (e1) {
       setInvio(false);
-      return setErrore("Caricamento del file non riuscito: " + e1.message);
+      return setErrore("Caricamento del file non riuscito: " + messaggioCaricamento(e1.message));
     }
     const { error: e2 } = await supabase.rpc("registra_documento_cse", {
       p_cantiere: cantiereId, p_tipo: tipo, p_titolo: titoloAltro, p_path: percorso, p_nome: file.name,
