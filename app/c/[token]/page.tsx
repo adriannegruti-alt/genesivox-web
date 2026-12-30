@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
+import { VERSIONE_TERMINI, VERSIONE_PRIVACY } from "@/lib/versioniTesti";
 
 const RUOLI = [
   { value: "impresa", label: "Impresa / Subappaltatore" },
@@ -44,6 +45,8 @@ export default function PaginaPubblicaCantierePage() {
 
   const [messaggioPresenza, setMessaggioPresenza] = useState("");
   const [inCorso, setInCorso] = useState(false);
+  const [accettoTermini, setAccettoTermini] = useState(false);
+  const [accettoClausole, setAccettoClausole] = useState(false);
 
   const [personaInAttesa, setPersonaInAttesa] = useState<string | null>(null);
   const [nomeCompletamento, setNomeCompletamento] = useState("");
@@ -267,6 +270,11 @@ export default function PaginaPubblicaCantierePage() {
 
     if (!cantiere) return;
 
+    if (!accettoTermini || !accettoClausole) {
+      setErrore("Per registrarti devi accettare i Termini di utilizzo e l'Informativa privacy e approvare le clausole specifiche.");
+      return;
+    }
+
     const { error: signUpErr } = await supabase.auth.signUp({ email, password });
 
     if (signUpErr && !signUpErr.message.toLowerCase().includes("already registered")) {
@@ -295,6 +303,18 @@ export default function PaginaPubblicaCantierePage() {
     }
 
     const userId = loginData.user.id;
+
+    // Registra chi ha accettato, quando e quale versione dei testi (prova dell'accettazione).
+    const { error: accErr } = await supabase.rpc("registra_accettazione", {
+      p_origine: "qr_cantiere",
+      p_versione_termini: VERSIONE_TERMINI,
+      p_versione_privacy: VERSIONE_PRIVACY,
+      p_clausole: accettoClausole,
+    });
+    if (accErr) {
+      setErrore("Non è stato possibile registrare l'accettazione dei Termini. Riprova tra qualche secondo.");
+      return;
+    }
 
     await supabase.from("profili").upsert({ id: userId, email, ruolo: "impresa" });
 
@@ -546,13 +566,38 @@ export default function PaginaPubblicaCantierePage() {
               </select>
             </div>
             {errore && <p style={{ color: "red" }}>{errore}</p>}
-            <p style={{ fontSize: 12, color: "#888" }}>
-              Registrandoti accetti il trattamento dei tuoi dati come descritto nella{" "}
-              <a href="/privacy" target="_blank" style={{ color: "#1a73e8" }}>
-                informativa privacy
-              </a>
-              .
-            </p>
+            <label style={{ display: "flex", alignItems: "flex-start", gap: 8, fontSize: 13, marginBottom: 8 }}>
+              <input
+                type="checkbox"
+                checked={accettoTermini}
+                onChange={(e) => setAccettoTermini(e.target.checked)}
+                style={{ marginTop: 2 }}
+              />
+              <span>
+                Ho letto e accetto i{" "}
+                <a href="/termini" target="_blank" rel="noreferrer" style={{ color: "#1a73e8" }}>
+                  Termini di utilizzo
+                </a>{" "}
+                e l&apos;
+                <a href="/privacy" target="_blank" rel="noreferrer" style={{ color: "#1a73e8" }}>
+                  Informativa privacy
+                </a>
+                . *
+              </span>
+            </label>
+            <label style={{ display: "flex", alignItems: "flex-start", gap: 8, fontSize: 13, marginBottom: 12 }}>
+              <input
+                type="checkbox"
+                checked={accettoClausole}
+                onChange={(e) => setAccettoClausole(e.target.checked)}
+                style={{ marginTop: 2 }}
+              />
+              <span>
+                Approvo specificamente, ai sensi degli artt. 1341 e 1342 c.c., le clausole dei Termini di utilizzo sui
+                limiti di responsabilità, sulla sospensione dell&apos;account, sul recesso e sulla legge applicabile e
+                foro competente (articoli 9, 10, 11 e 12). *
+              </span>
+            </label>
             <button type="submit" style={{ padding: "8px 16px" }}>
               Registrati e richiedi accesso
             </button>
