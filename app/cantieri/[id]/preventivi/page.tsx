@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
 import { comprimiImmagine, verificaAntivirus, validaFile, ACCEPT_INPUT_FILE } from "@/lib/caricamentoFile";
+import { messaggioCaricamento } from "@/lib/erroriCaricamento";
 
 type Preventivo = {
   id: string;
@@ -125,7 +126,7 @@ export default function PreventiviPage() {
 
     const { error: uploadErr } = await supabase.storage.from("documenti-cantieri").upload(percorso, fileDaCaricare);
     if (uploadErr) {
-      setErrore(uploadErr.message);
+      setErrore(messaggioCaricamento(uploadErr.message));
       setUploadInCorso(false);
       return;
     }
