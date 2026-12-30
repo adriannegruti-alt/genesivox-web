@@ -11,6 +11,7 @@ export default function AccountPage() {
   const [nomeUtente, setNomeUtente] = useState("");
   const [attivitaBase, setAttivitaBase] = useState("");
   const [caricamento, setCaricamento] = useState(true);
+  const [spazio, setSpazio] = useState<{ usato_gb: number; limite_gb: number | null; piano: string | null } | null>(null);
 
   const [nuovaParola, setNuovaParola] = useState("");
   const [confermaNuovaParola, setConfermaNuovaParola] = useState("");
@@ -39,6 +40,8 @@ export default function AccountPage() {
     setImpresa(profilo?.impresa ?? "");
     setNomeUtente(profilo?.nome_utente ?? "");
     setAttivitaBase(profilo?.attivita_base ?? "");
+    const { data: sp } = await supabase.rpc("mio_spazio");
+    if (Array.isArray(sp) && sp[0]) setSpazio(sp[0]);
     setCaricamento(false);
   }
 
@@ -169,6 +172,21 @@ export default function AccountPage() {
       <div style={{ padding: 16, border: "1px solid #ddd", borderRadius: 8 }}>
         <h3 style={{ marginTop: 0 }}>Abbonamento</h3>
         <p style={{ fontSize: 13, color: "#666" }}>Per rinnovare o modificare il tuo piano, contattaci.</p>
+        {spazio && spazio.limite_gb != null && (
+          <div style={{ margin: "12px 0" }}>
+            <div style={{ fontSize: 13, marginBottom: 4 }}>
+              Spazio documenti{spazio.piano ? ` (piano ${spazio.piano})` : ""}: <b>{Number(spazio.usato_gb).toFixed(2)} GB</b> su {spazio.limite_gb} GB
+            </div>
+            <div style={{ height: 10, background: "#eee", borderRadius: 6, overflow: "hidden" }}>
+              <div style={{ height: 10, width: `${Math.min(100, (Number(spazio.usato_gb) / spazio.limite_gb) * 100)}%`, background: Number(spazio.usato_gb) / spazio.limite_gb >= 0.8 ? "#d97706" : "#1a73e8" }} />
+            </div>
+            {Number(spazio.usato_gb) / spazio.limite_gb >= 1 ? (
+              <p style={{ fontSize: 12, color: "#c0392b" }}>Hai raggiunto il limite: non puoi caricare nuovi file. I documenti già presenti restano disponibili. Scrivici per passare al piano superiore o aggiungere spazio (10 € al mese ogni 10 GB).</p>
+            ) : Number(spazio.usato_gb) / spazio.limite_gb >= 0.8 ? (
+              <p style={{ fontSize: 12, color: "#b45309" }}>Stai finendo lo spazio incluso. Scrivici per aggiungere spazio (10 € al mese ogni 10 GB) o passare al piano superiore.</p>
+            ) : null}
+          </div>
+        )}
         <a
           href="mailto:info@genesivox.com?subject=Rinnovo abbonamento"
           style={{
