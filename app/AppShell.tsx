@@ -396,6 +396,13 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               Admin
             </Link>
           )}
+          <Link
+            href="/supporto"
+            onClick={() => setMenuAperto(null)}
+            style={stileLinkMenu(pathname === "/supporto")}
+          >
+            Assistenza
+          </Link>
         </div>
 
         <div style={{ fontSize: 13, display: "flex", alignItems: "center", gap: 10 }}>
