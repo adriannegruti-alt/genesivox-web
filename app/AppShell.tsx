@@ -115,7 +115,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     pathname?.startsWith("/reimposta-password") ||
     pathname?.startsWith("/crea-account") ||
     pathname?.startsWith("/privacy") ||
-    pathname?.startsWith("/termini");
+    pathname?.startsWith("/termini") ||
+    pathname?.startsWith("/prezzi") ||
+    pathname?.startsWith("/supporto");
 
     useEffect(() => {
     async function carica() {
