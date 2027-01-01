@@ -200,6 +200,9 @@ export default function AccountPage() {
         >
           Rinnova il mio abbonamento
         </a>
+        <p style={{ fontSize: 13, color: "#666", marginBottom: 0 }}>
+          Hai bisogno di aiuto? <a href="/supporto" style={{ color: "#1a73e8" }}>Vai all&apos;assistenza</a>
+        </p>
       </div>
     </div>
   );
