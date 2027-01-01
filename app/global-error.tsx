@@ -36,7 +36,7 @@ export default function ErroreGlobale({
           </button>
 
           <p style={{ marginTop: 24, fontSize: 14, color: "#666" }}>
-            Assistenza: <a href="mailto:info@genesivox.com" style={{ color: "#1a73e8" }}>info@genesivox.com</a>
+            Assistenza: <a href="/supporto" style={{ color: "#1a73e8" }}>come contattarci</a> · <a href="mailto:info@genesivox.com" style={{ color: "#1a73e8" }}>info@genesivox.com</a>
             {error.digest ? <><br />Codice errore: {error.digest}</> : null}
           </p>
         </div>
