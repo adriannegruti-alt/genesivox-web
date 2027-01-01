@@ -129,6 +129,10 @@ export default function LoginPage() {
               Crea Account
             </a>
           </p>
+
+          <p style={{ marginTop: 8, fontSize: 14, color: "#666" }}>
+            Non riesci ad entrare? <a href="/supporto" style={{ color: "#1a73e8" }}>Assistenza</a>
+          </p>
         </>
       )}
 
